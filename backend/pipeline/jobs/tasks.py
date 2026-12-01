@@ -14,6 +14,7 @@ import os
 import shutil
 import sqlite3
 import tarfile
+from contextlib import closing
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
@@ -243,8 +244,9 @@ def backup(db: Session, *, keep: int | None = None, **_) -> tuple[int, dict, str
     if DATABASE_URL.startswith("sqlite:///"):
         source = DATABASE_URL.removeprefix("sqlite:///")
         dest = target / f"app-{stamp}.db"
-        # Online backup: nhất quán kể cả khi app đang ghi.
-        with sqlite3.connect(source) as src, sqlite3.connect(dest) as dst:
+        # Online backup: nhất quán kể cả khi app đang ghi. `with connect()` chỉ commit, không đóng:
+        # phải đóng hẳn, nếu không app.db còn bị giữ mở tới khi GC (Windows: khoá file khi restore).
+        with closing(sqlite3.connect(source)) as src, closing(sqlite3.connect(dest)) as dst:
             src.backup(dst)
         made.append(dest.name)
     if CHROMA_DIR.exists():

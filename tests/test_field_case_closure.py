@@ -101,7 +101,12 @@ def test_the_old_direct_resolve_is_refused_but_crm_can_still_close(env):  # noqa
     refused = client.patch(f"/field/cases/{case['id']}", json={"status": "resolved"})
     assert refused.status_code == 409 and "biên bản" in refused.json()["detail"]
     integration = client.post(f"/field/workspaces/{ws}/integrations", json={"name": "CRM", "kind": "crm"}).json()
-    ticket = {"event_id": "m12-1", "type": "ticket.created", "external_ref": "T-12", "data": {"title": "Mất mạng", "description": "Khách báo mất mạng"}}
+    ticket = {
+        "event_id": "m12-1",
+        "type": "ticket.created",
+        "external_ref": "T-12",
+        "data": {"title": "Mất mạng", "description": "Khách báo mất mạng"},
+    }
     crm_case = _send(client, integration, ticket).json()["case_id"]
     _send(client, integration, {"event_id": "m12-2", "type": "ticket.closed", "external_ref": "T-12", "data": {}})
     closed = client.get(f"/field/cases/{crm_case}").json()
@@ -154,7 +159,12 @@ def test_crm_gets_the_outcome_but_never_the_signature_image(env):  # noqa: F811
         f"/field/workspaces/{ws}/integrations",
         json={"name": "CRM", "kind": "crm", "outbound_url": "http://crm.local/hook"},
     ).json()
-    ticket = {"event_id": "m12-3", "type": "ticket.created", "external_ref": "T-13", "data": {"title": "Mất mạng", "description": "Khách báo mất mạng"}}
+    ticket = {
+        "event_id": "m12-3",
+        "type": "ticket.created",
+        "external_ref": "T-13",
+        "data": {"title": "Mất mạng", "description": "Khách báo mất mạng"},
+    }
     case_id = _send(client, integration, ticket).json()["case_id"]
     close_case(client, case_id, customer_name="Khách B")
     manual = _case(client, ws)

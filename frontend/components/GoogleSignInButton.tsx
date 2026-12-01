@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import api, { getApiErrorMessage } from "@/lib/api";
 import { useAuth, type User } from "@/lib/auth";
@@ -57,8 +57,11 @@ export default function GoogleSignInButton({
   inviteCode?: string;
 }) {
   const config = useAuthConfig();
+  // Callback của Google đọc mã mời mới nhất qua ref; không ghi ref trong lúc render (React 19).
   const inviteRef = useRef(inviteCode);
-  inviteRef.current = inviteCode;
+  useLayoutEffect(() => {
+    inviteRef.current = inviteCode;
+  }, [inviteCode]);
   const { login } = useAuth();
   const router = useRouter();
   const holder = useRef<HTMLDivElement>(null);

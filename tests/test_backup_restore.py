@@ -6,6 +6,7 @@ import io
 import sqlite3
 import tarfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -14,12 +15,24 @@ from pipeline.jobs import restore as restore_mod
 from pipeline.jobs.tasks import backup
 
 
+@contextmanager
+def _db(path):
+    """`with sqlite3.connect(...)` chỉ commit, KHÔNG đóng kết nối: biến `conn` còn sống trong
+    frame của test giữ file app.db mở, nên trên Windows restore không đổi tên được (WinError 32)."""
+    conn = sqlite3.connect(path)
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
 @pytest.fixture
 def data(tmp_path, monkeypatch):
     root = tmp_path / "data"
     root.mkdir()
     db = root / "app.db"
-    with sqlite3.connect(db) as conn:
+    with _db(db) as conn:
         conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)")
         conn.execute("CREATE TABLE field_service_cases (id INTEGER PRIMARY KEY, title TEXT)")
         conn.executemany("INSERT INTO users (email) VALUES (?)", [("a@example.com",), ("b@example.com",)])
@@ -37,7 +50,7 @@ def data(tmp_path, monkeypatch):
 
 
 def _users(db):
-    with sqlite3.connect(db) as conn:
+    with _db(db) as conn:
         return [r[0] for r in conn.execute("SELECT email FROM users ORDER BY id")]
 
 
@@ -46,7 +59,7 @@ def test_backup_then_restore_brings_back_db_and_photos(data):
     made, detail, status = backup(None)
     assert status == "ok" and made == 2  # app-*.db + photos-*.tar.gz
     # Sự cố: mất một người dùng, ảnh bị ghi đè, có ảnh lạ.
-    with sqlite3.connect(db) as conn:
+    with _db(db) as conn:
         conn.execute("DELETE FROM users WHERE email = 'b@example.com'")
     (root / "field_photos" / "ws1" / "p1.jpg").write_bytes(b"broken")
     (root / "field_photos" / "ws1" / "junk.jpg").write_bytes(b"junk")
@@ -68,12 +81,12 @@ def test_latest_set_is_chosen_and_yes_is_required(data, capsys):
     root, db = data
     backup(None)
     time.sleep(0.01)
-    with sqlite3.connect(db) as conn:
+    with _db(db) as conn:
         conn.execute("INSERT INTO users (email) VALUES ('c@example.com')")
     backup(None)
     assert len(restore_mod.list_sets(root / "backups")) == 2
     assert restore_mod.main(["--latest"]) == 2 and "--yes" in capsys.readouterr().err
-    with sqlite3.connect(db) as conn:
+    with _db(db) as conn:
         conn.execute("DELETE FROM users")
     assert restore_mod.main(["--latest", "--yes"]) == 0
     assert _users(db) == ["a@example.com", "b@example.com", "c@example.com"]

@@ -22,7 +22,6 @@ export default function SuggestionChips({ onPick, disabled }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     api
       // Gợi ý sinh bằng LLM; với Ollama chạy CPU có thể mất hơn 15s mặc định.
       .get<{ questions: string[] }>("/documents/suggested-questions?limit=6", { timeout: 120000 })

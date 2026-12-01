@@ -40,7 +40,7 @@ import socket
 import threading
 import time
 import uuid
-from collections import defaultdict, deque
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
@@ -86,8 +86,6 @@ SEVERITY = {
     "normal": "normal",
     "low": "low",
 }
-_rate: dict[int, deque] = defaultdict(deque)
-_rate_lock = threading.Lock()
 
 
 # ----------------------------------------------------------------------------- signing / SSRF
@@ -400,15 +398,10 @@ def _parse_time(value) -> datetime | None:
 
 
 def _rate_ok(integration_id: int, limit: int = 120, window: float = 60.0) -> bool:
-    now = time.monotonic()
-    with _rate_lock:
-        q = _rate[integration_id]
-        while q and now - q[0] > window:
-            q.popleft()
-        if len(q) >= limit:
-            return False
-        q.append(now)
-        return True
+    # Dùng chung bộ đếm với auth: Redis khi có REDIS_URL (mọi worker), RAM khi dev.
+    from auth.ratelimit import window_hit
+
+    return window_hit("integration:inbound", str(integration_id), limit, window) is None
 
 
 def _apply_fields(case: ServiceCase, data: dict) -> list[str]:

@@ -2,7 +2,7 @@
 
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useHydrated } from "@/lib/useHydrated";
 
 const ORDER = ["light", "dark", "system"] as const;
 const LABEL: Record<string, string> = { light: "Sáng", dark: "Tối", system: "Theo máy" };
@@ -10,8 +10,7 @@ const LABEL: Record<string, string> = { light: "Sáng", dark: "Tối", system: "
 /** Sáng → Tối → Theo máy. next-themes lưu lựa chọn và chèn script chống nháy màu khi tải trang. */
 export default function ThemeToggle({ compact = false, className = "" }: { compact?: boolean; className?: string }) {
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useHydrated();
   const current = mounted && theme ? theme : "system";
   const next = ORDER[(ORDER.indexOf(current as (typeof ORDER)[number]) + 1) % ORDER.length];
   const Icon = current === "light" ? Sun : current === "dark" ? Moon : Monitor;

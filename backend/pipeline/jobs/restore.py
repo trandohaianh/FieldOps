@@ -26,6 +26,7 @@ import shutil
 import sqlite3
 import sys
 import tarfile
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
@@ -66,7 +67,7 @@ def list_sets(backup_dir: Path) -> dict[str, dict[str, Path]]:
 
 def verify_db(path: Path) -> dict:
     try:
-        with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as conn:
+        with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as conn:
             result = conn.execute("PRAGMA integrity_check").fetchone()[0]
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             users = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] if "users" in tables else None
