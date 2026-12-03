@@ -28,6 +28,7 @@ export default function ChatDetailPage() {
             rating: m.rating,
             eval_faithfulness: m.eval_faithfulness,
             eval_relevancy: m.eval_relevancy,
+            answer_tier: m.answer_tier ?? null,
           })),
         );
       })

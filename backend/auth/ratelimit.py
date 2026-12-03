@@ -30,6 +30,10 @@ LIMITS: dict[str, tuple[int, int]] = {
     "email:ip": (20, 60 * 60),
     # Xoá tài khoản cần nhập lại mật khẩu: chặn dò mật khẩu bằng token đã bị lộ.
     "delete:user": (5, 60 * 60),
+    # Hỏi đáp RAG: câu lấy từ cache/tài liệu không tốn hạn mức ngày nên cần trần tần suất riêng
+    # (mỗi lượt cache trượt vẫn tốn một lần embedding câu hỏi). Widget: theo (token, IP) khách.
+    "ask:user": (30, 60),
+    "ask:embed": (20, 60),
 }
 
 logger = logging.getLogger(__name__)

@@ -8,6 +8,7 @@ import Sidebar, { MobileMenuButton } from "@/components/Sidebar";
 import VerifyEmailBanner from "@/components/VerifyEmailBanner";
 import PrivacyConsentGate from "@/components/PrivacyConsentGate";
 import { Bone, SkeletonRegion, StatCardsSkeleton } from "@/components/lively";
+import { sectionLabel } from "@/lib/sections";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -50,16 +51,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // thanh trên lặp lại y hệt nhau, nên người dùng phải tự đoán bấm cái nào —
   // và trên màn hình hẹp thì hai hàng điều hướng chiếm mất chỗ của nội dung.
   // Thanh trên giờ chỉ trả lời một câu: đang ở mục nào.
-  const SECTIONS: { href: string; label: string }[] = [
-    { href: "/field", label: "Ca hiện trường" },
-    { href: "/chat", label: "Trợ lý tài liệu" },
-    { href: "/docs", label: "Tài liệu cá nhân" },
-    { href: "/analytics", label: "Thống kê" },
-    { href: "/settings", label: "Cài đặt" },
-    { href: "/admin/costs", label: "Chi phí AI & hạ tầng" },
-    { href: "/admin", label: "Quản trị" },
-  ];
-  const section = SECTIONS.find((s) => pathname.startsWith(s.href))?.label ?? "";
+  const section = sectionLabel(pathname);
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50 p-0 md:p-3 md:gap-3">

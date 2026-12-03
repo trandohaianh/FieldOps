@@ -1,6 +1,7 @@
 "use client";
 import EvidencePanel from "@/components/EvidencePanel";
-import type { EvidenceBundle } from "@/lib/api";
+import AnswerTierBadge from "@/components/AnswerTierBadge";
+import type { AnswerTier, EvidenceBundle } from "@/lib/api";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -106,7 +107,7 @@ export default function FieldOperationsPage() {
   const [stepTitle, setStepTitle] = useState("");
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
-  const [answerEvidence, setAnswerEvidence] = useState<EvidenceBundle>({});
+  const [answerEvidence, setAnswerEvidence] = useState<EvidenceBundle & { answer_tier?: AnswerTier | null }>({});
   const [memberEmail, setMemberEmail] = useState("");
   const [snapshotAt, setSnapshotAt] = useState<string | null>(null);
 
@@ -359,7 +360,9 @@ export default function FieldOperationsPage() {
     setAnswer("");
     setAnswerEvidence({});
     try {
-      const response = await api.post<{ answer: string; sources: string[] } & EvidenceBundle>(
+      const response = await api.post<
+        { answer: string; sources: string[]; answer_tier?: AnswerTier | null } & EvidenceBundle
+      >(
         `/field/cases/${selectedCase.id}/assist`,
         { question: question.trim() },
         // Ollama chạy CPU có thể mất cả phút; mặc định 15s của axios là quá ngắn.
@@ -899,6 +902,7 @@ export default function FieldOperationsPage() {
                       </form>
                       {answer && (
                         <div className="mt-3 rounded-lg bg-white p-3 text-[13px] leading-6 text-slate-700">
+                          <AnswerTierBadge tier={answerEvidence.answer_tier} className="mb-1.5" />
                           <MarkdownContent content={answer} />
                           <EvidencePanel evidence={answerEvidence.evidence} audit={answerEvidence.citation_audit} />
                         </div>

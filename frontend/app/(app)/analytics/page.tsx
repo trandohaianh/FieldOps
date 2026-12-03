@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import api, { getApiErrorMessage } from "@/lib/api";
-import { BadgeCheck, Gauge, Layers } from "lucide-react";
+import { BadgeCheck, Gauge, Layers, PiggyBank } from "lucide-react";
 import { StatsCards } from "@/components/AdminTable";
 import { Bone, EmptyState, SkeletonRegion, StatCard, StatCardsSkeleton, fadeUp } from "@/components/lively";
 
@@ -19,6 +19,8 @@ type Overview = {
   subscription_plan: string;
   documents: number;
   total_chunks: number;
+  answers_without_ai?: number;
+  no_ai_answer_rate?: number | null;
 };
 
 type DailyPoint = { date: string; queries: number };
@@ -69,7 +71,7 @@ export default function AnalyticsPage() {
       {!overview && !error && (
         <SkeletonRegion label="Đang tải thống kê..." className="space-y-4">
           <StatCardsSkeleton className="sm:grid-cols-2" />
-          <StatCardsSkeleton count={3} className="grid-cols-1 sm:grid-cols-3 lg:grid-cols-3" />
+          <StatCardsSkeleton count={4} className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" />
           <Bone className="h-56 w-full rounded-xl" />
         </SkeletonRegion>
       )}
@@ -86,7 +88,7 @@ export default function AnalyticsPage() {
       )}
 
       {overview && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
             index={4}
             label="Gói"
@@ -106,6 +108,22 @@ export default function AnalyticsPage() {
             progressLabel="Đã dùng so với hạn mức hôm nay"
           />
           <StatCard index={6} label="Tổng chunks" icon={Layers} tone="brand-2" value={overview.total_chunks} />
+          {/* Câu trả lời từ cache / trích tài liệu / từ chối / chặn đầu vào: không gọi mô hình, không tốn token. */}
+          <StatCard
+            index={7}
+            label="Trả lời không cần gọi AI"
+            icon={PiggyBank}
+            tone="ok"
+            {...(overview.no_ai_answer_rate == null
+              ? { text: "—", hint: "Chưa có câu trả lời ghi nhận tầng" }
+              : {
+                  value: overview.no_ai_answer_rate * 100,
+                  format: (n: number) => `${Math.round(n)}%`,
+                  hint: `${overview.answers_without_ai ?? 0} câu: cache, trích tài liệu, từ chối hoặc chặn`,
+                  progress: overview.no_ai_answer_rate,
+                  progressLabel: "Tỉ lệ câu trả lời không gọi mô hình AI",
+                })}
+          />
         </div>
       )}
 

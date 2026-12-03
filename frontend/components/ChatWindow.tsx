@@ -105,7 +105,16 @@ export default function ChatWindow({ convId, initialMessages = [] }: Props) {
               return next;
             });
           },
-          onDone: (sources, messageId, evidence, citation_audit) => {
+          onReplace: (text) => {
+            // Bộ lọc an toàn thay cả câu trả lời: bỏ phần đã hiện, chỉ giữ thông báo an toàn.
+            setMessages((prev) => {
+              const next = [...prev];
+              const last = next[next.length - 1];
+              if (last?.role === "assistant") next[next.length - 1] = { ...last, content: text, streaming: true };
+              return next;
+            });
+          },
+          onDone: (sources, messageId, evidence, citation_audit, answer_tier) => {
             setMessages((prev) => {
               const next = [...prev];
               const last = next[next.length - 1];
@@ -115,6 +124,7 @@ export default function ChatWindow({ convId, initialMessages = [] }: Props) {
                   sources,
                   evidence,
                   citation_audit,
+                  answer_tier,
                   streaming: false,
                   id: messageId ?? undefined,
                   rating: null,
@@ -123,7 +133,8 @@ export default function ChatWindow({ convId, initialMessages = [] }: Props) {
               return next;
             });
             setLoading(false);
-            if (messageId) pollEvalScore(messageId);
+            // Chỉ câu trả lời AI vừa sinh mới được chấm điểm (cache/tài liệu/từ chối thì không).
+            if (messageId && (!answer_tier || answer_tier === "llm")) pollEvalScore(messageId);
           },
           onError: (err) => {
             setMessages((prev) => {

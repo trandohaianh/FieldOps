@@ -90,6 +90,26 @@ TOP_K: int = int(os.getenv("TOP_K", "5"))
 # Lấy nhiều chunk hơn trước rerank (tuần 1–2)
 RETRIEVE_CANDIDATES: int = int(os.getenv("RETRIEVE_CANDIDATES", "15"))
 
+
+def _env_on(name: str, default: str = "1") -> bool:
+    return os.getenv(name, default).strip().lower() not in ("0", "false", "no", "off")
+
+
+# Định tuyến câu trả lời trước khi gọi AI (rag/answer_tiers.py). Ngưỡng hiệu chỉnh trên bộ eval bằng
+# backend/scripts/calibrate_answer_tiers.py — đổi tài liệu/chunk/retriever thì chạy lại script đó.
+# Tầng 1: câu trả lời AI đã có (cùng kho, cùng phiên bản tài liệu, cùng model, câu hỏi không có lịch sử).
+RAG_ANSWER_CACHE_ENABLED: bool = _env_on("RAG_ANSWER_CACHE")
+RAG_ANSWER_CACHE_TTL_DAYS: int = int(os.getenv("RAG_ANSWER_CACHE_TTL_DAYS", "7"))
+# Tầng 2: trích nguyên văn đoạn tài liệu khớp rõ ràng (chỉ câu hỏi tra cứu, không phải xin lời khuyên).
+RAG_DOCS_TIER_ENABLED: bool = _env_on("RAG_DOCS_TIER")
+RAG_DOCS_MIN_COVERAGE: float = float(os.getenv("RAG_DOCS_MIN_COVERAGE", "0.85"))
+RAG_DOCS_MIN_LEAD: float = float(os.getenv("RAG_DOCS_MIN_LEAD", "0.25"))
+RAG_DOCS_MIN_NEW_TERMS: int = int(os.getenv("RAG_DOCS_MIN_NEW_TERMS", "3"))
+# Tỉ lệ từ nội dung của câu hỏi có trong các đoạn truy hồi dưới ngưỡng này → từ chối cố định, không
+# gọi AI (PRD M6). 0 = tắt. Hiệu chỉnh 2026-12 trên bộ eval: câu có đáp án thấp nhất đạt 0.67, câu
+# lạc đề ("thời tiết Hà Nội") 0.40 → ngưỡng 0.45: 0/55 câu có đáp án bị từ chối nhầm.
+RAG_MIN_RELEVANCE: float = float(os.getenv("RAG_MIN_RELEVANCE", "0.45"))
+
 # Redis — cache kết quả retrieve (tuần 1–2)
 REDIS_URL: str = os.getenv("REDIS_URL", "")
 REDIS_CACHE_TTL_SEC: int = int(os.getenv("REDIS_CACHE_TTL_SEC", "300"))

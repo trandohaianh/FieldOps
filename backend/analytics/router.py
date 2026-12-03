@@ -25,6 +25,9 @@ class OverviewOut(BaseModel):
     subscription_plan: str
     documents: int
     total_chunks: int
+    # Câu trả lời từ cache / trích tài liệu / từ chối / chặn đầu vào — không gọi mô hình.
+    answers_without_ai: int = 0
+    no_ai_answer_rate: float | None = None
 
 
 class DailyPoint(BaseModel):

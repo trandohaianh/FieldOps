@@ -74,6 +74,19 @@ INFRA_COST_MONTH_USD = Gauge(
     "Tổng chi phí hạ tầng tháng hiện tại (USD, nhập tay)",
 )
 
+# Tầng đã trả lời mỗi câu hỏi: cache / docs / llm / refused / blocked (rag/answer_tiers.py).
+# "Không cần gọi AI" = mọi tầng trừ llm (và trừ blocked ở đầu ra — xem fieldops_rag_safety_events_total).
+RAG_ANSWER_TIERS = Counter(
+    "fieldops_rag_answers_total",
+    "Câu trả lời RAG theo tầng đã trả lời",
+    ["channel", "tier"],
+)
+RAG_SAFETY_EVENTS = Counter(
+    "fieldops_rag_safety_events_total",
+    "Bộ lọc an toàn: chặn chèn lệnh (input) / thay câu trả lời nguy hiểm (output)",
+    ["stage", "action", "rule"],
+)
+
 FIELD_WEBHOOKS = Counter(
     "fieldops_field_webhooks_total",
     "Webhook CRM/NMS: vào (accepted/duplicate/rejected) và ra (delivered/retry/dead)",

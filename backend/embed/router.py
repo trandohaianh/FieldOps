@@ -11,6 +11,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from auth import ratelimit
 from auth.models import User
 from auth.schemas import CurrentUser
 from chat import service as chat_service
@@ -18,7 +19,8 @@ from chat.models import Conversation
 from config import API_PUBLIC_URL, APP_PUBLIC_URL, GEMINI_API_KEY, LLM_PROVIDER
 from database import SessionLocal, get_db
 from dependencies import get_current_user
-from rag.chain import RAG_ERROR_MESSAGE, stream_rag_answer
+from rag.answer_tiers import BILLABLE_TIERS, TIER_BLOCKED, record_answer_tier
+from rag.chain import RAG_ERROR_MESSAGE, RagGenerationError, plan_rag_answer, stream_rag_answer
 from rag.evidence import public_bundle
 from saas.limits import enforce_query_quota, release_query_quota
 from saas.models import EmbedGuestSession, EmbedToken
@@ -219,28 +221,41 @@ async def embed_chat(
     row = _get_embed_row(db, x_embed_token)
     _check_origin(row, request.headers.get("origin"), request.headers.get("x-embed-parent-origin"))
 
-    plan = await _embed_user_plan(db, row.user_id)
+    subscription = await _embed_user_plan(db, row.user_id)
+    # Khách widget ẩn danh: đếm theo (token, IP) để một khách không chặn cả website.
+    ratelimit.hit("ask:embed", f"{row.id}:{ratelimit.client_ip(request)}")
     conv_id = None
     session_token = None
     if body.conversation_id is not None or body.session_token is not None:
         # Check an existing guest before charging; create new guests only after
         # admission so quota rejection cannot create unbounded empty sessions.
         conv_id, session_token = _guest_conversation(db, row, body)
-    from costs.budget import enforce_budget_async
+    from costs.budget import BudgetReservation, enforce_budget_async
+    from costs.context import set_request_usage
 
-    budget = await enforce_budget_async(db, row.user_id)
+    history = chat_service.get_history_for_rag(db, conv_id, exclude_last=False) if conv_id is not None else []
+    set_request_usage(user_id=row.user_id, feature="embed_chat")
     try:
-        reservation = enforce_query_quota(db, row.user_id, plan)
-    except Exception:
-        await budget.release_async()
-        raise
+        # Chỉ tầng "llm" giữ hạn mức/ngân sách; cache, trích tài liệu, từ chối thì không.
+        plan = await plan_rag_answer(row.user_id, body.question, history)
+    except RagGenerationError:
+        plan = None
+    budget = BudgetReservation()
+    reservation = None
+    if plan is not None and plan.tier in BILLABLE_TIERS:
+        budget = await enforce_budget_async(db, row.user_id)
+        try:
+            reservation = enforce_query_quota(db, row.user_id, subscription)
+        except Exception:
+            await budget.release_async()
+            raise
     try:
         if conv_id is None:
             conv_id, session_token = _guest_conversation(db, row, body)
         chat_service.add_message(db, conv_id, "user", body.question)
-        history = chat_service.get_history_for_rag(db, conv_id)
     except Exception:
-        release_query_quota(db, reservation)
+        if reservation is not None:
+            release_query_quota(db, reservation)
         await budget.release_async()
         raise
     user_id = row.user_id
@@ -252,12 +267,14 @@ async def embed_chat(
 
     async def event_generator():
         nonlocal sources
-        from costs.context import set_request_usage
 
         set_request_usage(user_id=user_id, feature="embed_chat")
         try:
+            if plan is None:
+                raise RagGenerationError()
+            tier = plan.tier
             async with aclosing(
-                stream_rag_answer(user_id, question, history_snapshot, include_evidence=True)
+                stream_rag_answer(user_id, question, history_snapshot, include_evidence=True, plan=plan)
             ) as answer_stream:
                 async for kind, payload in answer_stream:
                     if kind == "evidence":
@@ -265,6 +282,10 @@ async def embed_chat(
                     elif kind == "token":
                         full_answer.append(payload)  # type: ignore[arg-type]
                         yield f"data: {json.dumps({'token': payload}, ensure_ascii=False)}\n\n"
+                    elif kind == "replace":
+                        full_answer[:] = [payload]  # type: ignore[list-item]
+                        tier = TIER_BLOCKED
+                        yield f"data: {json.dumps({'replace': payload}, ensure_ascii=False)}\n\n"
                     elif kind == "done":
                         sources = payload  # type: ignore[assignment]
                         db_save = SessionLocal()
@@ -286,10 +307,13 @@ async def embed_chat(
                                 "".join(full_answer),
                                 sources,
                                 **({"evidence": evidence_bundle} if evidence_bundle else {}),
+                                answer_tier=tier,
+                                llm_called=plan.needs_model,
                             )
                         finally:
                             db_save.close()
-                        yield f"data: {json.dumps({'done': True, 'sources': sources, 'conversation_id': conv_id, 'session_token': session_token, **public_bundle(evidence_bundle)}, ensure_ascii=False)}\n\n"
+                        record_answer_tier("embed", tier)
+                        yield f"data: {json.dumps({'done': True, 'sources': sources, 'conversation_id': conv_id, 'session_token': session_token, **public_bundle(evidence_bundle), 'answer_tier': tier}, ensure_ascii=False)}\n\n"
                         return
         except Exception as exc:
             logging.getLogger(__name__).warning("RAG request failed (%s)", type(exc).__name__)

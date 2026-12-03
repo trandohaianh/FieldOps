@@ -882,3 +882,15 @@ test("P1: privacy policy version matches on server, web and mobile; consent is a
   assert.equal(needsConsent({ privacy_version: server, privacy_version_current: server }), false);
   assert.equal(needsConsent({ privacy_version: null }), false, "old cached profile without the field is not blocked");
 });
+
+test("top bar names the open section by the most specific route, not the first prefix", () => {
+  const { sectionLabel } = load("frontend/lib/sections.ts");
+  assert.equal(sectionLabel("/field"), "Ca hiện trường");
+  assert.equal(sectionLabel("/field/42"), "Ca hiện trường");
+  assert.equal(sectionLabel("/field/schedule"), "Điều phối tuyến");
+  assert.equal(sectionLabel("/field/integrations"), "Kết nối CRM/NMS");
+  assert.equal(sectionLabel("/admin/costs"), "Chi phí AI & hạ tầng");
+  assert.equal(sectionLabel("/admin"), "Quản trị");
+  assert.equal(sectionLabel("/administrator"), "", "a prefix must end at a path segment");
+  assert.equal(sectionLabel("/unknown"), "");
+});

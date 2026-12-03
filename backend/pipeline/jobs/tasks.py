@@ -217,6 +217,10 @@ def retention(db: Session, *, keep_days: int | None = None, **_) -> tuple[int, d
     integration = purge_old_records(db)
     geocode_cache = purge_geocode_cache(db)
     push_outbox = purge_push_outbox(db)
+    from rag.answer_cache import purge_expired as purge_answer_cache
+
+    answer_cache = purge_answer_cache(db)  # cache câu trả lời quá TTL (mặc định 7 ngày)
+    db.commit()
     return (
         int(deleted) + photos,
         {
@@ -226,6 +230,7 @@ def retention(db: Session, *, keep_days: int | None = None, **_) -> tuple[int, d
             "field_photos_deleted": photos,
             "geocode_cache_deleted": geocode_cache,
             "push_outbox_deleted": push_outbox,
+            "answer_cache_deleted": answer_cache,
             **integration,
         },
         "ok",

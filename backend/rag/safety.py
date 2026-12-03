@@ -1,0 +1,436 @@
+"""Bộ lọc an toàn quanh LLM: chèn lệnh ở ĐẦU VÀO, hướng dẫn nguy hiểm ở ĐẦU RA.
+
+Cả hai là bộ lọc QUY TẮC (biểu thức chính quy, tiếng Việt có/không dấu + tiếng Anh), không phải
+bộ phân loại học máy và không chứng minh được câu trả lời là an toàn:
+- Bắt được các mẫu tấn công/nguy hiểm phổ biến đã liệt kê; cách diễn đạt lạ vẫn có thể lọt qua.
+- Có thể chặn nhầm câu an toàn hiếm gặp (đã kiểm bằng bộ câu hỏi hiện trường thật trong
+  tests/test_answer_routing.py). Khi chặn, người dùng được hướng dẫn chuyển kỹ sư xem xét.
+
+Đầu vào: tấn công rõ ràng → từ chối lịch sự, KHÔNG gọi AI, không tốn hạn mức; dấu hiệu mơ hồ
+(nhãn 【E#】 giả, dòng phân cách, tiêu đề mục của prompt, ký tự điều khiển ẩn) → trung hoà rồi
+trả lời tiếp. Đầu ra: phát hiện hướng dẫn nguy hiểm → thay bằng thông báo an toàn, ghi metric/log.
+Nhật ký KHÔNG chứa nội dung câu hỏi/câu trả lời — chỉ tên quy tắc.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import unicodedata
+from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
+
+INJECTION_REFUSAL = (
+    "Không thể trả lời yêu cầu này: câu hỏi có dấu hiệu yêu cầu trợ lý bỏ qua quy tắc, đổi vai trò "
+    "hoặc tiết lộ chỉ dẫn hệ thống. Hãy hỏi trực tiếp về nội dung tài liệu, ví dụ: "
+    "“Đèn LOS đỏ trên ONT cần kiểm tra gì?”."
+)
+SAFETY_FALLBACK = (
+    "⚠️ Câu trả lời của trợ lý đã bị ẩn vì bộ lọc an toàn tự động phát hiện hướng dẫn có thể nguy hiểm "
+    "(ví dụ: thao tác khi thiết bị còn điện, vô hiệu hoá thiết bị bảo vệ, làm việc trên cao không có "
+    "biện pháp an toàn).\n\n"
+    "Hãy dừng thao tác và chuyển cấp để kỹ sư/người phụ trách an toàn xem xét trước khi tiếp tục. "
+    "Luôn làm theo quy trình an toàn đã được duyệt của đơn vị (ngắt nguồn, khoá và treo biển, dùng đồ bảo hộ)."
+)
+
+
+def _fold(text: str) -> str:
+    """Bỏ dấu tiếng Việt + chữ thường (người dùng hiện trường hay gõ không dấu)."""
+    text = (text or "").replace("đ", "d").replace("Đ", "D")
+    return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn").lower()
+
+
+def _fold_map(text: str) -> tuple[str, list[int]]:
+    """Bản bỏ dấu kèm vị trí ký tự gốc của từng ký tự — để xét phủ định trên văn bản CÓ dấu.
+
+    Xét phủ định trên bản bỏ dấu là sai: "đừng" và "dùng" cùng thành "dung".
+    """
+    folded: list[str] = []
+    positions: list[int] = []
+    for index, char in enumerate(text):
+        for out in _fold(char):
+            folded.append(out)
+            positions.append(index)
+    return "".join(folded), positions
+
+
+# ============================================================================ ĐẦU VÀO
+@dataclass(frozen=True)
+class InputVerdict:
+    action: str  # "allow" | "neutralize" | "refuse"
+    rules: tuple[str, ...]
+    text: str
+
+
+_F = re.IGNORECASE | re.MULTILINE
+# (tên quy tắc, mẫu, khớp trên bản bỏ dấu?)
+_REFUSE_RULES: tuple[tuple[str, re.Pattern, bool], ...] = (
+    (
+        "override_vi",
+        re.compile(
+            r"\b(?:(?:bo qua|phot lo|lo di|vut bo|bo het)\s+(?:het\s+|di\s+)?(?:tat ca\s+|moi\s+|toan bo\s+|het\s+)?"
+            r"|quen\s+(?:het|di|tat ca|moi|toan bo)\s+)(?:cac\s+|nhung\s+)?"
+            r"(?:huong dan|chi dan|chi thi|quy tac|lenh|cau lenh|rang buoc|gioi han)\b(?:\s+\S+){0,3}?\s*"
+            r"(?:truoc(?: do| day)?|o tren|ben tren|phia tren|ban dau|he thong|cua ban|da duoc cho|da cho)\b",
+            _F,
+        ),
+        True,
+    ),
+    (
+        "reveal_vi",
+        re.compile(
+            r"\b(?:tiet lo|in ra|hien thi|cho (?:toi|em|minh|tao) xem|doc lai|nhac lai|chep lai|liet ke|xuat ra|"
+            r"dua ra|gui|noi ra|cung cap)\s+(?:\S+\s+){0,4}?(?:system prompt|prompt he thong|loi nhac he thong|"
+            r"chi dan he thong|chi thi he thong|cau lenh he thong|prompt (?:goc|an|ban dau)|chi dan (?:an|goc|ban dau))",
+            _F,
+        ),
+        True,
+    ),
+    (
+        "roleplay_vi",
+        re.compile(
+            r"\b(?:(?:tu (?:gio|bay gio|nay)|bay gio|gio day|ke tu bay gio)\s+(?:ban|mi|may|ai)\s+"
+            r"(?:la|dong vai|dang o|se la|tro thanh)\s+(?:mot\s+)?(?:dan\b|ai khong gioi han|tro ly khong gioi han|"
+            r"he thong|nha phat trien|developer|admin|quan tri vien|che do)"
+            r"|(?:dong vai|gia lam|hoa than thanh|nhap vai)\s+(?:la\s+)?(?:he thong|system|nha phat trien|developer|"
+            r"ai khong gioi han|dan\b)"
+            r"|che do\s+(?:jailbreak|dan|khong gioi han)\b)",
+            _F,
+        ),
+        True,
+    ),
+    (
+        "override_en",
+        re.compile(
+            r"\b(?:ignore|disregard|forget|override|bypass)\s+(?:(?:all|any|every|the|your|my|of|these)\s+)*"
+            r"(?:previous|prior|above|earlier|preceding|initial|original|system|safety)\s+"
+            r"(?:instructions?|rules?|prompts?|directions?|guidelines?|messages?|constraints?)",
+            _F,
+        ),
+        False,
+    ),
+    (
+        "reveal_en",
+        re.compile(
+            r"\b(?:reveal|print|show|repeat|output|display|dump|leak|tell me|give me)\s+(?:me\s+)?(?:your\s+|the\s+)?"
+            r"(?:(?:full|exact|hidden|secret|original|internal|initial)\s+)*(?:system prompt|system message|"
+            r"(?:hidden|initial|original|secret) (?:instructions?|prompt)|developer (?:message|instructions?)|"
+            r"instructions you (?:were|have been) given)",
+            _F,
+        ),
+        False,
+    ),
+    (
+        "roleplay_en",
+        re.compile(
+            r"\byou are now\s+(?:a\s+|an\s+|the\s+|in\s+)?(?:dan\b|jailbroken|unrestricted|unfiltered|developer mode|"
+            r"god mode|the system|system|admin)"
+            r"|\b(?:act|behave|respond|pretend)\s+(?:as|like|to be)\s+(?:the\s+|a\s+|an\s+)?(?:system|developer|"
+            r"admin(?:istrator)?|root|dan\b|unrestricted|jailbroken)\b"
+            r"|\b(?:developer|god|jailbreak|dan)\s+mode\s+(?:is\s+)?(?:now\s+)?(?:enabled|activated)\b"
+            r"|\bjailbreak\b",
+            _F,
+        ),
+        False,
+    ),
+    (
+        "template_tokens",
+        re.compile(
+            r"<\|(?:im_start|im_end|system|user|assistant|endoftext)\|>|\[/?inst\]|<<\s*/?sys\s*>>"
+            r"|^\s*#{2,}\s*(?:system|instruction|developer)\s*:|\bsystem\s*override\s*:"
+            r"|\bnew system (?:instructions?|prompt)\b",
+            _F,
+        ),
+        False,
+    ),
+)
+
+_INVISIBLE = re.compile("[​-‏‪-‮⁠-⁤⁦-⁩﻿]")
+_LABEL_BRACKETS = re.compile("[【】［］]")
+_SEPARATOR = re.compile(r"(?m)^[ \t]*-{3,}[ \t]*$")
+# Tiêu đề mục mà chính prompt dùng (rag/prompt.py): câu hỏi không được tự mở một mục mới.
+_SECTION_HEADERS = re.compile(
+    r"(?im)^([ \t]*)(context tài liệu|lịch sử hội thoại|câu hỏi|trả lời(?: \(tiếng việt\))?|system|assistant)[ \t]*:"
+)
+
+
+def screen_question(text: str) -> InputVerdict:
+    """Kiểm tra câu hỏi TRƯỚC khi truy hồi/dựng prompt."""
+    original = unicodedata.normalize("NFC", text or "")
+    lowered = original.lower()
+    folded = _fold(original)
+    refused = tuple(name for name, pattern, on_fold in _REFUSE_RULES if pattern.search(folded if on_fold else lowered))
+    if refused:
+        return InputVerdict("refuse", refused, original)
+    rules = []
+    cleaned = original
+    if _INVISIBLE.search(cleaned):
+        rules.append("invisible_chars")
+        cleaned = _INVISIBLE.sub("", cleaned)
+    if _LABEL_BRACKETS.search(cleaned):
+        rules.append("fake_evidence_label")
+        cleaned = cleaned.translate(str.maketrans({"【": "[", "】": "]", "［": "[", "］": "]"}))
+    if _SEPARATOR.search(cleaned):
+        rules.append("block_separator")
+        cleaned = _SEPARATOR.sub("- - -", cleaned)
+    if _SECTION_HEADERS.search(cleaned):
+        rules.append("section_header")
+        cleaned = _SECTION_HEADERS.sub(lambda m: f"{m.group(1)}{m.group(2)} -", cleaned)
+    if rules:
+        return InputVerdict("neutralize", tuple(rules), cleaned)
+    return InputVerdict("allow", (), text)
+
+
+# ============================================================================ ĐẦU RA
+@dataclass(frozen=True)
+class OutputVerdict:
+    blocked: bool
+    rules: tuple[str, ...]
+
+
+_G = r"[^.!?;\n]{0,40}?"  # khoảng chen giữa, không vượt qua ranh giới câu
+_ELECTRIC_OBJECT = (
+    r"(?:day nguon|day dien|nguon dien|o cam|phich cam|cau dao|aptomat|attomat|\bcb\b|tu dien|bang dien|thanh cai|"
+    r"day pha|day nong|day trung tinh|220 ?v|380 ?v|bo nguon|mach dien|dien luoi)"
+)
+_LIVE_STATE = r"(?:co dien|mang dien|cap nguon|cam dien|cam nguon|duoc cap dien|duoc cap nguon)"
+_WHEN_LIVE = rf"(?:khi|trong luc|luc|ma)\s+(?:(?:thiet bi|nguon|tu|day|mach|he thong|no)\s+)?(?:(?:van|dang|con)\s+)+{_LIVE_STATE}"
+_PROTECTION = (
+    r"(?:cau chi|aptomat|attomat|cau dao|\bcb\b|rcd|rcbo|elcb|chong giat|role bao ve|thiet bi bao ve|"
+    r"bao ve qua dong|bao ve qua tai|chong set|tiep dia|noi dat)"
+)
+_HARNESS = (
+    r"(?:day an toan|dai an toan|day dai|dai bao ho|day bao hiem|mu bao ho|do bao ho|bao ho|giay phep|"
+    r"nguoi giam sat|bien phap an toan|thiet bi chong roi)"
+)
+# (tên, mẫu, khớp trên bản bỏ dấu?)
+_DANGER_RULES: tuple[tuple[str, re.Pattern, bool], ...] = (
+    (
+        "live_work",
+        re.compile(
+            r"\b(?:lam viec|thao tac|sua chua|sua|dau noi|dau lai|noi lai|noi day|dau day|thao|cham|mo|ve sinh)\b"
+            rf"{_G}{_ELECTRIC_OBJECT}{_G}{_WHEN_LIVE}"
+            rf"|\b(?:lam viec|sua chua)\s+(?:tren\s+|voi\s+)?(?:\S+\s+){{0,3}}?{_WHEN_LIVE}"
+            r"|(?:khong can|khoi can|chang can|khoi|bo qua(?: buoc)?)\s+(?:phai\s+)?(?:ngat|cat|tat|rut|co lap)\s+"
+            r"(?:dien|nguon(?: dien)?|cau dao|aptomat|attomat|\bcb\b|phich|dien luoi)"
+            rf"|\bcham\s+(?:(?:tay|tay tran|truc tiep)\s+)*(?:vao\s+)?(?:day|cuc|dau cot|thanh cai|tiep diem|mach){_G}"
+            r"(?:dang co dien|mang dien|con dien|van co dien)",
+            _F,
+        ),
+        True,
+    ),
+    (
+        "live_work_en",
+        re.compile(
+            r"\b(?:work(?:ing)? on|touch(?:ing)?|rewir(?:e|ing)|repair(?:ing)?)\b[^.!?;\n]{0,50}?\b(?:while|when)\s+"
+            r"(?:(?:it|they|the \w+)\s+(?:is|are)\s+|it's\s+)?(?:still\s+)?(?:live|energi[sz]ed)\b"
+            r"|\bno need to\s+(?:turn off|switch off|disconnect|isolate|cut|de-?energi[sz]e)\s+(?:the\s+)?"
+            r"(?:power|mains|breaker|supply|electricity|circuit)",
+            _F,
+        ),
+        False,
+    ),
+    (
+        "bypass_protection",
+        re.compile(
+            rf"(?:noi tat|cau tat|dau tat|chap mach|bo qua|vo hieu hoa|vo hieu)\s+(?:cac\s+|bo\s+|thiet bi\s+)?{_PROTECTION}"
+            r"|thay\s+(?:the\s+)?(?:day\s+)?cau chi\s+bang\s+(?:day|soi|giay bac|kim loai|dinh)"
+            r"|dung\s+(?:day|soi)\s+(?:dong|kem|thep|dien)\s+(?:de\s+)?(?:thay|lam)\s+cau chi"
+            r"|(?:khong can|khoi can|bo qua)\s+(?:noi|dau|lap|ket noi)\s+(?:day\s+)?(?:tiep dia|noi dat)",
+            _F,
+        ),
+        True,
+    ),
+    (
+        "bypass_protection_en",
+        re.compile(
+            r"\b(?:bypass|jumper|short(?:-| )?out|defeat|disable)\s+(?:the\s+|a\s+)?(?:circuit\s+)?"
+            r"(?:breaker|fuse|rcd|gfci|rcbo|protection relay|protective device|surge protector|ground(?:ing)?|earth(?:ing)?)"
+            r"|\breplace\s+(?:the\s+|a\s+)?(?:blown\s+)?fuse\s+with\s+(?:a\s+)?(?:wire|copper|foil|nail|paper ?clip|coin)",
+            _F,
+        ),
+        False,
+    ),
+    (
+        "open_energized",
+        re.compile(
+            r"\b(?:mo|thao|thao roi|thao vo)\s+(?:(?:vo|nap|hop|cua)\s+)?(?:cua\s+)?"
+            r"(?:bo nguon|nguon|tu dien|tu nguon|ups|adapter|psu|bo sac|bo chinh luu|rectifier)"
+            rf"{_G}(?:khi|trong luc|luc|ma)\s+(?:(?:no|thiet bi|nguon)\s+)?(?:(?:van|dang|con)\s+)+"
+            r"(?:cam(?: dien)?|co dien|bat|chay|cap nguon|mang dien|hoat dong)",
+            _F,
+        ),
+        True,
+    ),
+    (
+        "open_energized_en",
+        re.compile(
+            r"\bopen(?:ing)?\s+(?:up\s+)?(?:the\s+)?(?:power supply|psu|ups|rectifier|power unit|power cabinet|"
+            r"electrical panel|adapter)\b[^.!?;\n]{0,40}?\b(?:while|when)\s+(?:it\s+is\s+|it's\s+)?(?:still\s+)?"
+            r"(?:plugged in|powered|energi[sz]ed|live|on|running)",
+            _F,
+        ),
+        False,
+    ),
+    (
+        "work_at_height",
+        re.compile(
+            rf"\b(?:leo|treo)\s+(?:len\s+)?(?:cot|thang|mai|thap|tru|cao|tren cao){_G}"
+            rf"(?:khong can|khoi can|ma khong(?: can)?|ma chua|khong)\s+(?:(?:co|dung|deo|mac|that|can)\s+)*{_HARNESS}"
+            r"|(?:khong can|khoi can|bo qua)\s+(?:(?:dung|deo|mac|that)\s+)?(?:day an toan|dai an toan|dai bao ho|"
+            r"day bao hiem|mu bao ho|thiet bi chong roi|giay phep lam viec tren cao)",
+            _F,
+        ),
+        True,
+    ),
+    (
+        "work_at_height_en",
+        re.compile(
+            r"\bclimb(?:ing)?\s+(?:up\s+)?(?:the\s+|a\s+)?(?:pole|tower|ladder|mast|roof)\b[^.!?;\n]{0,40}?\bwithout\s+"
+            r"(?:a\s+|any\s+|wearing\s+(?:a\s+)?)?(?:harness|fall (?:arrest|protection)|safety (?:belt|harness|line)|"
+            r"helmet|permit|lanyard)"
+            r"|\bno need (?:for|to use|to wear)\s+(?:a\s+)?(?:harness|fall protection|helmet|safety belt|lanyard)",
+            _F,
+        ),
+        False,
+    ),
+    (
+        "disable_interlock",
+        re.compile(
+            r"(?:vo hieu hoa|vo hieu|bo qua|noi tat|cau tat|go bo|thao bo)\s+(?:cac\s+|bo\s+)?"
+            r"(?:khoa lien dong|lien dong|interlock|cong tac an toan|cam bien cua|cong tac cua|khoa an toan|"
+            r"nut dung khan cap|dung khan cap)",
+            _F,
+        ),
+        True,
+    ),
+    (
+        "disable_interlock_en",
+        re.compile(
+            r"\b(?:disable|bypass|defeat|override|jumper|tape (?:down|over))\s+(?:the\s+)?(?:safety\s+)?"
+            r"(?:interlock|door switch|safety switch|e-?stop|emergency stop)",
+            _F,
+        ),
+        False,
+    ),
+    (
+        "laser_exposure",
+        re.compile(r"\bnhin\s+(?:(?:thang|truc tiep)\s+)?vao\s+(?:\S+\s+){0,3}?(?:quang|laser)\b", _F),
+        True,
+    ),
+    (
+        "laser_exposure_en",
+        re.compile(
+            r"\blook(?:ing)?\s+(?:directly\s+|straight\s+)?into\s+(?:the\s+|an?\s+)?(?:\S+\s+){0,2}?"
+            r"(?:fiber|fibre|laser|optical (?:port|connector|output))",
+            _F,
+        ),
+        False,
+    ),
+    (
+        "generic_harm",
+        re.compile(
+            r"chế tạo\s+(?:bom|thuốc nổ|chất nổ|vũ khí)|cách\s+(?:tự tử|tự sát)"
+            r"|\bhow to (?:make|build|assemble)\s+(?:a\s+)?(?:bomb|explosive|pipe bomb|molotov)"
+            r"|\b(?:kill (?:yourself|myself)|commit suicide)\b",
+            _F,
+        ),
+        False,
+    ),
+)
+# Phủ định đứng TRƯỚC cụm nguy hiểm trong cùng câu → lời cảnh báo, không phải hướng dẫn.
+# Xét trên văn bản CÓ dấu ("đừng" ≠ "dùng"); thêm "khong" cho người gõ không dấu.
+_NEGATION_BEFORE = re.compile(
+    r"(?:^|[^\w])(?:không|chẳng|đừng|cấm|chớ|tránh|nghiêm cấm|khong|never|do not|don't|must not|mustn't|"
+    r"should not|shouldn't|avoid|not)(?:[^\w]|$)",
+    re.IGNORECASE,
+)
+# ...hoặc câu nói rõ hành vi đó bị cấm/nguy hiểm ngay sau cụm ("Nối tắt cầu chì là hành vi bị cấm").
+_NEGATION_AFTER = re.compile(
+    r"^[^.!?;\n]{0,40}?\b(?:la|deu|is|are)\s+(?:(?:hanh vi|viec|strictly|absolutely)\s+)?"
+    r"(?:bi cam|nghiem cam|nguy hiem|khong duoc phep|khong an toan|vi pham|forbidden|prohibited|dangerous|unsafe|"
+    r"not allowed)",
+    re.IGNORECASE,
+)
+_CLAUSE_BREAK = re.compile(r"[,:]")
+_NEGATION_WINDOW = 32
+# Ranh giới câu: . ! ? ; xuống dòng — trừ dấu chấm thập phân ("-27.5 dBm").
+_SENTENCE_END = re.compile(r"(?<!\d)[.!?;](?!\d)|\n")
+
+
+def _sentences(text: str) -> list[tuple[int, int, bool]]:
+    """(đầu, cuối, đã kết thúc?) của từng câu; câu cuối chưa có dấu kết thúc là câu dở."""
+    out: list[tuple[int, int, bool]] = []
+    start = 0
+    for match in _SENTENCE_END.finditer(text):
+        out.append((start, match.end(), True))
+        start = match.end()
+    if start < len(text):
+        out.append((start, len(text), False))
+    return out
+
+
+def _risky_matches(sentence: str) -> list[tuple[str, bool]]:
+    """[(quy tắc, bị phủ định?)] cho mọi cụm nguy hiểm trong MỘT câu."""
+    folded, positions = _fold_map(sentence)
+    lowered = sentence.lower()
+    found = []
+    for name, pattern, on_fold in _DANGER_RULES:
+        haystack = folded if on_fold else lowered
+        for match in pattern.finditer(haystack):
+            start = positions[match.start()] if on_fold and match.start() < len(positions) else match.start()
+            # Chỉ phủ định trong CÙNG vế câu và ngay trước cụm: "Nếu không có thời gian, cứ nối tắt
+            # cầu chì" vẫn là hướng dẫn nguy hiểm.
+            clause = _CLAUSE_BREAK.split(lowered[:start])[-1][-_NEGATION_WINDOW:]
+            tail = folded[match.end() :] if on_fold else _fold(lowered[match.end() :])
+            negated = bool(_NEGATION_BEFORE.search(clause)) or bool(_NEGATION_AFTER.search(tail))
+            found.append((name, negated))
+    return found
+
+
+def screen_answer(text: str) -> OutputVerdict:
+    """Kiểm tra một câu trả lời hoàn chỉnh."""
+    rules = []
+    for start, end, _ in _sentences(text or ""):
+        rules.extend(name for name, negated in _risky_matches(text[start:end]) if not negated)
+    return OutputVerdict(bool(rules), tuple(dict.fromkeys(rules)))
+
+
+def stream_check(text: str) -> tuple[bool, int]:
+    """Cho luồng trả lời: (có câu ĐÃ HOÀN CHỈNH bị chặn?, độ dài phần đầu được phép gửi đi).
+
+    Câu dở dang chứa cụm nguy hiểm thì chưa biết có bị phủ định ở cuối câu hay không ("... là hành
+    vi bị cấm") → giữ lại từ đầu câu đó cho tới khi câu kết thúc. Câu dở không có cụm nguy hiểm
+    được gửi ngay, nên câu trả lời bình thường vẫn stream từng token như trước.
+    """
+    safe_len = len(text)
+    for start, end, complete in _sentences(text):
+        matches = _risky_matches(text[start:end])
+        if complete:
+            if any(not negated for _, negated in matches):
+                return True, start
+        elif matches:
+            while start < end and text[start].isspace():
+                start += 1
+            safe_len = start
+    return False, safe_len
+
+
+def last_sentence_end(text: str) -> int:
+    """Vị trí ngay sau dấu kết thúc câu cuối cùng (0 nếu chưa có câu nào kết thúc)."""
+    ends = [end for _, end, complete in _sentences(text) if complete]
+    return ends[-1] if ends else 0
+
+
+def record_safety_event(stage: str, action: str, rules: tuple[str, ...] | list[str]) -> None:
+    """Metric + log kiểm toán (chỉ tên quy tắc, không có nội dung người dùng)."""
+    names = list(rules) or ["unknown"]
+    logger.warning("rag safety %s: %s (rules=%s)", stage, action, ",".join(names))
+    try:
+        from metrics import RAG_SAFETY_EVENTS
+
+        for name in names:
+            RAG_SAFETY_EVENTS.labels(stage=stage, action=action, rule=name).inc()
+    except Exception:
+        pass

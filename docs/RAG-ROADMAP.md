@@ -109,3 +109,45 @@ Xác minh: 343 test backend gồm 10 PostgreSQL qua; 14 client test qua; web bui
 ## Final Production Audit — 28/10/2026
 
 Nginx HTTPS, Compose isolation/file secrets, Redis/Kafka lifecycle, Telecom fail-open và Celery recycle/cgroup đã có source/test. Xem [báo cáo phạm vi và giới hạn](FINAL-PRODUCTION-AUDIT.md); không suy ra zero-CVE, HA hoặc độ chính xác model từ kết quả vận hành.
+
+## Định tuyến câu trả lời và bộ lọc an toàn — 03/12/2026
+
+Mục tiêu: câu hỏi lặp lại hoặc trả lời được thẳng từ tài liệu thì **không gọi AI** (không tốn token, không tính hạn mức), và đóng các lỗ hổng an toàn đã thấy. Mã: `backend/rag/answer_tiers.py` (tầng 2 + độ liên quan), `answer_cache.py` (tầng 1), `safety.py` (lọc đầu vào/đầu ra), `pii.py` (che dữ liệu cá nhân), `chain.py::plan_rag_answer` (thứ tự). Test: `tests/test_answer_routing.py`, `tests/test_answer_routing_api.py`.
+
+```mermaid
+flowchart LR
+  Q[Câu hỏi] --> F{Lọc chèn lệnh}
+  F -- rõ ràng --> B[blocked: từ chối, không gọi AI]
+  F -- mơ hồ: trung hoà --> C{Cache cùng kho + phiên bản + model}
+  C -- trúng --> CA[cache]
+  C -- trượt --> R[Truy hồi]
+  R -- kho trống / liên quan < 0.45 --> RF[refused]
+  R --> D{Câu tra cứu + mục SOP khớp rõ?}
+  D -- có --> DO[docs: trích nguyên văn]
+  D -- không chắc --> L[llm] --> O{Lọc đầu ra}
+  O -- nguy hiểm --> BO[blocked: thay thông báo]
+  O -- ổn --> S[Lưu cache khi không có lịch sử]
+```
+
+### Khoá cache (tầng 1)
+
+`sha256(định dạng v1, kho user_<id>/workspace_<id>, phiên bản kho, provider:model, dấu SYSTEM_PROMPT, bộ lọc tài liệu, câu hỏi chuẩn hoá NFC + chữ thường + gộp dấu câu/khoảng trắng — giữ dấu tiếng Việt)`. Phiên bản kho đổi mỗi lần nạp/xoá/khôi phục tài liệu nên mọi thay đổi tài liệu đều làm trượt. Chỉ lưu câu hỏi **không có lịch sử hội thoại** (câu nối tiếp phụ thuộc ngữ cảnh; băm cả lịch sử gần như không bao giờ trùng). Trợ lý ca: câu gửi AI đã chứa bối cảnh ca (đã che dữ liệu cá nhân) nên khoá tự gắn với ca. Lưu câu trả lời + bộ bằng chứng (đoạn trích + SHA-256 + phiên bản) → câu lấy lại vẫn hiện nguồn và qua `audit_citations`; không lưu câu hỏi. Hạn 7 ngày (`RAG_ANSWER_CACHE_TTL_DAYS`), dọn khi ghi và trong job `retention`; xoá theo kho khi xoá tài khoản/đội. Không lưu câu bị chặn hay trích dẫn sai.
+
+### Hiệu chỉnh ngưỡng (offline, embedding băm, 68 câu: dev 56 / holdout 12)
+
+| Ngưỡng | Giá trị | Kết quả trên bộ eval |
+|---|---|---|
+| Tầng 2 — độ phủ từ của câu hỏi trong mục trích | 0.85 | 8/68 câu trả lời nguyên văn (dev 7/56, holdout 1/12), **0 câu sai** (sai = câu phải từ chối, nguồn sai, hoặc thiếu bất kỳ nhóm dữ kiện nào). Lưới quét: 0.80 vẫn 0 sai, 0.75 có 2 sai → chọn 0.85 để có một bậc dự phòng. |
+| Tầng 2 — cách biệt với tài liệu nguồn khác | 0.25 | 0.20 vẫn 0 sai ở độ phủ 0.85 |
+| Tầng 2 — số từ mới tối thiểu của đoạn trích | 3 | chặn tiêu đề mục chỉ lặp lại câu hỏi |
+| Từ chối theo độ liên quan | 0.45 | **0/55** câu có đáp án bị từ chối nhầm (thấp nhất 0.67); từ chối đúng 2/13 câu không có đáp án ("hotline nhà sản xuất" 0.33, "thời tiết Hà Nội" 0.40). Các câu không có đáp án còn lại dùng đúng từ vựng của tài liệu (mã lỗi lạ, giá bán…) nên vẫn để AI tự từ chối. |
+
+31/68 câu bị loại khỏi tầng 2 vì là câu hỏi cách làm/lý do/so sánh/có-không. Bộ eval đầy đủ (`run_evals.py --mode offline --split all`) sau thay đổi: tỉ lệ đạt 0.7206 → 0.7353, độ phủ dữ kiện 0.7727 → 0.7909, bám nguồn 1.0, từ chối đúng/nhầm không đổi, holdout giữ nguyên; 16% câu không gọi mô hình (blocked 1, docs 8, refused 2, llm 57).
+
+### Bảo đảm và KHÔNG bảo đảm
+
+- Bảo đảm (có test): không lẫn cache giữa user/đội; tài liệu đổi là trượt; tầng không gọi AI không trừ hạn mức/ngân sách; câu trả lời phát lại cùng định dạng SSE; đoạn trích tầng 2 là nguyên văn và nhãn 【E#】 hợp lệ.
+- Không bảo đảm: bộ lọc chèn lệnh và bộ lọc nội dung nguy hiểm là **quy tắc** (regex tiếng Việt có/không dấu + tiếng Anh), không phải mô hình phân loại; cách nói lạ có thể lọt và câu an toàn hiếm gặp có thể bị chặn nhầm. Phủ định chỉ xét trong cùng vế câu ("Không được nối tắt cầu chì" qua; "Nối tắt cầu chì là hành vi bị cấm" qua). Khi stream, câu dở có cụm nguy hiểm được giữ lại tới hết câu; phần đã gửi trước đó bị thay bằng thông báo an toàn ở client.
+- Độ liên quan và độ khớp là chỉ số **từ vựng**: câu diễn đạt lại hoàn toàn khác chữ tài liệu có thể bị từ chối nhầm; bộ eval nhỏ (8 SOP giả lập) và embedding offline khác Gemini, nên cần chạy lại `calibrate_answer_tiers.py` khi có bộ câu hỏi thật. Câu hỏi có lịch sử không bị từ chối theo độ liên quan.
+- Che dữ liệu cá nhân (trợ lý ca) bằng regex: số điện thoại VN, email, địa chỉ → quận/huyện; tên người viết tự do trong triệu chứng vẫn có thể lọt.
+- Chưa kiểm thử đầu-cuối với mô hình thật trong đợt này (test giả lập LLM).

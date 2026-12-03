@@ -12,7 +12,7 @@ import os
 import shutil
 import tempfile
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -212,7 +212,7 @@ def run_suite(
     _install_providers(ctx)
     import config
     from costs.context import usage_scope
-    from rag.chain import RagGenerationError, answer_rag_once
+    from rag.chain import RagGenerationError, answer_rag_once, plan_rag_answer
 
     if k > config.TOP_K:
         # answer_rag_once luôn truy hồi TOP_K chunk; k lớn hơn chỉ làm recall@k bị báo thấp
@@ -229,20 +229,30 @@ def run_suite(
     ingest_events, last_id = _usage_since(ctx, 0)
     ingest_s = time.perf_counter() - started
 
+    async def _answer(query: str, bundle: dict, meta: dict) -> str:
+        # Đúng đường của ứng dụng: định tuyến tầng (lọc chèn lệnh → trích tài liệu → từ chối theo độ
+        # liên quan → LLM) rồi mới sinh. Không dùng cache: mỗi câu eval chỉ hỏi một lần.
+        plan = await plan_rag_answer(EVAL_USER_ID, query, use_cache=False)
+        text, _ = await answer_rag_once(EVAL_USER_ID, query, evidence_out=bundle, plan=plan, meta_out=meta)
+        return text
+
     results = []
     for case in cases:
         bundle: dict = {}
+        meta: dict = {}
         answer, error = "", None
         t0 = time.perf_counter()
         with usage_scope(user_id=EVAL_USER_ID, feature="eval"):
             try:
-                answer, _ = asyncio.run(answer_rag_once(EVAL_USER_ID, case["query"], evidence_out=bundle))
+                answer = asyncio.run(_answer(case["query"], bundle, meta))
             except RagGenerationError:
                 error = "generation_failed"
             except Exception as exc:  # pipeline lỗi vẫn ghi nhận, không dừng cả bộ
                 error = type(exc).__name__
         latency = (time.perf_counter() - t0) * 1000
         graded = _grade(case, answer, bundle, k, error)
+        graded["tier"] = meta.get("tier")
+        graded["llm_called"] = meta.get("llm_called")
         if judge and ctx.mode == "live" and answer and not graded["refused"]:
             context = "\n\n".join(item["quote"] for item in bundle.get("evidence") or [])
             with usage_scope(user_id=EVAL_USER_ID):
@@ -343,6 +353,9 @@ def aggregate(rows: list[dict]) -> dict:
         "tokens_out": sum(r.get("tokens_out", 0) for r in rows),
         "cost_usd": round(sum(r.get("cost_usd", 0.0) for r in rows), 6),
         "cost_per_case_usd": round(sum(r.get("cost_usd", 0.0) for r in rows) / len(rows), 8) if rows else 0.0,
+        # Tầng đã trả lời (rag/answer_tiers.py) và tỉ lệ câu trả lời không phải gọi mô hình.
+        "tier_counts": dict(sorted(Counter(r.get("tier") or "unknown" for r in rows).items())),
+        "no_llm_rate": _mean([0.0 if r.get("llm_called") else 1.0 for r in rows if r.get("llm_called") is not None]),
     }
 
 

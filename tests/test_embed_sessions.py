@@ -15,6 +15,7 @@ from database import get_db
 from saas.models import EmbedGuestSession, EmbedToken
 from saas.security import hash_secret
 from test_auth_security import security_db  # noqa: F401
+from test_query_quota import deferred_plan
 
 
 @pytest.fixture
@@ -27,6 +28,7 @@ def widget(security_db, monkeypatch):
         yield "done", []
 
     monkeypatch.setattr(embed, "stream_rag_answer", fake_answer)
+    monkeypatch.setattr(embed, "plan_rag_answer", deferred_plan)
     monkeypatch.setattr(embed, "GEMINI_API_KEY", "test-only")
     monkeypatch.setattr(embed, "SessionLocal", security_db)
     monkeypatch.setattr(embed, "enforce_query_quota", lambda *_args: None)

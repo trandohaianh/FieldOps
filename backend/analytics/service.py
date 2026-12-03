@@ -34,6 +34,15 @@ def user_overview(db: Session, user_id: int, plan: str) -> dict:
         .filter(Conversation.user_id == user_id, Message.eval_faithfulness.isnot(None))
         .one()
     )
+    # "Tỉ lệ câu trả lời không cần gọi AI": chỉ tính tin nhắn đã ghi tầng trả lời (tin cũ trước khi
+    # có định tuyến không biết đã gọi AI hay chưa). Câu bị bộ lọc đầu ra thay thế VẪN đã gọi AI.
+    tiered = (
+        db.query(Message)
+        .join(Conversation)
+        .filter(Conversation.user_id == user_id, Message.role == "assistant", Message.answer_tier.isnot(None))
+    )
+    tiered_count = tiered.count()
+    without_ai = tiered.filter(Message.llm_called.is_(False)).count()
     return {
         "conversations": conv_count,
         "messages": msg_count,
@@ -45,6 +54,8 @@ def user_overview(db: Session, user_id: int, plan: str) -> dict:
         "queries_today": queries_today,
         "daily_limit": plan_daily_limit(plan),
         "subscription_plan": plan,
+        "answers_without_ai": without_ai,
+        "no_ai_answer_rate": round(without_ai / tiered_count, 4) if tiered_count else None,
     }
 
 

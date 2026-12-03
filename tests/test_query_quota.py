@@ -66,6 +66,16 @@ def quota_db(tmp_path):
     engine.dispose()
 
 
+async def deferred_plan(user_id, question, history=None, **kwargs):
+    """Kế hoạch "gọi AI, tự truy hồi khi sinh" — giữ đúng đường cũ cho các test giả lập stream/once.
+
+    Bộ định tuyến thật (cache/trích tài liệu/từ chối) có test riêng: tests/test_answer_routing_api.py.
+    """
+    from rag.chain import AnswerPlan
+
+    return AnswerPlan.deferred(question)
+
+
 @pytest.fixture
 def quota_client(quota_db, monkeypatch):
     limits.initialize_query_usage(quota_db.engine)
@@ -89,6 +99,9 @@ def quota_client(quota_db, monkeypatch):
     monkeypatch.setattr(embed, "stream_rag_answer", fake_stream)
     monkeypatch.setattr(public_api, "answer_rag_once", fake_once)
     monkeypatch.setattr("rag.chain.answer_rag_once", fake_once)
+    for module in (chat, embed, public_api):
+        monkeypatch.setattr(module, "plan_rag_answer", deferred_plan)
+    monkeypatch.setattr("rag.chain.plan_rag_answer", deferred_plan)
     monkeypatch.setattr(chat, "_schedule_eval", lambda *_args: None)
     monkeypatch.setattr(embed, "SessionLocal", quota_db.sessions)
     monkeypatch.setattr("database.SessionLocal", quota_db.sessions)

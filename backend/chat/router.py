@@ -13,7 +13,8 @@ from chat.schemas import ChatRequest, ConversationCreate, ConversationOut, Feedb
 from config import GEMINI_API_KEY, JUDGE_SAMPLE_RATE, LLM_PROVIDER
 from database import get_db
 from dependencies import get_current_user
-from rag.chain import RAG_ERROR_MESSAGE, stream_rag_answer
+from rag.answer_tiers import BILLABLE_TIERS, TIER_BLOCKED, TIER_LLM, record_answer_tier
+from rag.chain import RAG_ERROR_MESSAGE, RagGenerationError, plan_rag_answer, stream_rag_answer
 from rag.evidence import public_bundle
 from rag.judge import judge_answer
 
@@ -146,19 +147,34 @@ async def chat_stream(
     if not conv:
         raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
 
-    from costs.budget import enforce_budget_async
+    from auth import ratelimit
+    from costs.budget import BudgetReservation, enforce_budget_async
+    from costs.context import set_request_usage
 
-    budget = await enforce_budget_async(db, user.id)
+    # Mọi tầng (kể cả cache/trích tài liệu không tốn hạn mức) vẫn bị giới hạn tần suất.
+    ratelimit.hit("ask:user", str(user.id))
+    history = chat_service.get_history_for_rag(db, conv_id, exclude_last=False)
+    set_request_usage(user_id=user.id, feature="chat")  # embedding câu hỏi lúc định tuyến
     try:
-        reservation = enforce_query_quota(db, user.id, user.subscription_plan)
-    except Exception:
-        await budget.release_async()
-        raise
+        # Định tuyến TRƯỚC khi giữ hạn mức: chỉ tầng "llm" tiêu hạn mức câu hỏi/ngày và ngân sách AI.
+        plan = await plan_rag_answer(user.id, body.question, history, source=body.source)
+    except RagGenerationError:
+        plan = None  # truy hồi lỗi: báo lỗi trong luồng như trước, nhưng không tính hạn mức
+    billable = plan is not None and plan.tier in BILLABLE_TIERS
+    budget = BudgetReservation()
+    reservation = None
+    if billable:
+        budget = await enforce_budget_async(db, user.id)
+        try:
+            reservation = enforce_query_quota(db, user.id, user.subscription_plan)
+        except Exception:
+            await budget.release_async()
+            raise
     try:
         chat_service.add_message(db, conv_id, "user", body.question)
-        history = chat_service.get_history_for_rag(db, conv_id)
     except Exception:
-        release_query_quota(db, reservation)
+        if reservation is not None:
+            release_query_quota(db, reservation)
         await budget.release_async()
         raise
 
@@ -182,13 +198,14 @@ async def chat_stream(
     async def event_generator():
         nonlocal sources
 
-        from costs.context import set_request_usage
-
         set_request_usage(user_id=user_id, feature="chat")
 
         try:
+            if plan is None:
+                raise RagGenerationError()
+            tier = plan.tier
             async with aclosing(
-                stream_rag_answer(user_id, question, history_snapshot, source, include_evidence=True)
+                stream_rag_answer(user_id, question, history_snapshot, source, include_evidence=True, plan=plan)
             ) as answer_stream:
                 async for kind, payload in answer_stream:
                     if kind == "evidence":
@@ -200,6 +217,12 @@ async def chat_stream(
                         full_answer.append(payload)  # type: ignore[arg-type]
 
                         yield f"data: {json.dumps({'token': payload}, ensure_ascii=False)}\n\n"
+
+                    elif kind == "replace":
+                        # Bộ lọc đầu ra thay toàn bộ câu trả lời: client thay nội dung đã hiện.
+                        full_answer[:] = [payload]  # type: ignore[list-item]
+                        tier = TIER_BLOCKED
+                        yield f"data: {json.dumps({'replace': payload}, ensure_ascii=False)}\n\n"
 
                     elif kind == "done":
                         sources = payload  # type: ignore[assignment]
@@ -218,6 +241,8 @@ async def chat_stream(
                                 answer_text,
                                 sources,
                                 **({"evidence": evidence_bundle} if evidence_bundle else {}),
+                                answer_tier=tier,
+                                llm_called=plan.needs_model,
                             )
 
                             saved_id = saved.id
@@ -225,12 +250,13 @@ async def chat_stream(
                         finally:
                             db_save.close()
 
-                        # Câu từ chối "chưa có tài liệu" không có context: judge sẽ chấm nó
-                        # faithfulness=1.0 và làm lệch trung bình chất lượng, nên không lấy mẫu.
-                        if answer_text.strip() and str(retrieved_context[0] or "").strip():
+                        record_answer_tier("chat", tier)
+                        # Chỉ chấm câu trả lời AI vừa sinh: câu từ chối/không có context sẽ được judge cho
+                        # faithfulness=1.0 (lệch trung bình); câu lấy từ cache/tài liệu thì chấm lại là phí.
+                        if tier == TIER_LLM and answer_text.strip() and str(retrieved_context[0] or "").strip():
                             _schedule_eval(saved_id, question, retrieved_context[0], answer_text, user_id)
 
-                        yield f"data: {json.dumps({'done': True, 'sources': sources, 'message_id': saved_id, **public_bundle(evidence_bundle)}, ensure_ascii=False)}\n\n"
+                        yield f"data: {json.dumps({'done': True, 'sources': sources, 'message_id': saved_id, **public_bundle(evidence_bundle), 'answer_tier': tier}, ensure_ascii=False)}\n\n"
 
                         return
 
