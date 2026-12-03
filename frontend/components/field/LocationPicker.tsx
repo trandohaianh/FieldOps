@@ -188,7 +188,7 @@ export default function LocationPicker({
       <div className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-            <MapPinned className="h-4 w-4" /> Xác nhận vị trí khách — ca #{item.id}
+            <MapPinned className="h-4 w-4" /> Vị trí khách — ca #{item.id}
           </h2>
           <button
             type="button"

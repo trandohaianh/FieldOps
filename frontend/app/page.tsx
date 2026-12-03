@@ -23,6 +23,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import Logo, { LogoMark } from "@/components/Logo";
+import { Bone, CountUp, SkeletonRegion, fadeUp } from "@/components/lively";
 
 const TECH = [
   "Next.js 16",
@@ -44,27 +45,29 @@ const FEATURES = [
   },
   {
     icon: ScanText,
-    title: "Bàn giao ca sửa",
+    title: "Hồ sơ bàn giao ca sửa",
     desc: "Tập hợp triệu chứng, thiết bị, địa chỉ và bước tổng đài đã thử trong một hồ sơ.",
   },
   {
     icon: ThumbsUp,
-    title: "Mobile cho kỹ thuật viên",
+    title: "Ứng dụng di động cho kỹ thuật viên",
     desc: "Checklist lớn, trạng thái và nhật ký ca sửa được thiết kế cho tác nghiệp hiện trường.",
   },
   {
     icon: Layers,
     title: "Kho tri thức của đội",
     desc: "Quy trình và tài liệu hướng dẫn được lập chỉ mục trong kho dùng chung, chỉ thành viên đội truy cập.",
+    big: true,
   },
   {
     icon: Lock,
     title: "Nhật ký theo ca",
     desc: "Ghi sự kiện, checklist và người xử lý để bàn giao, rà soát và cải thiện quy trình.",
+    big: true,
   },
   {
     icon: Gauge,
-    title: "Con người kiểm soát",
+    title: "Quyền quyết định của con người",
     desc: "AI chỉ truy xuất và gợi ý theo tài liệu; kỹ thuật viên xác nhận trước khi thao tác thiết bị.",
   },
 ];
@@ -94,14 +97,27 @@ export default function HomePage() {
   }, [loading, user, router]);
 
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Đang tải...</div>;
+    return (
+      <SkeletonRegion label="Đang tải..." className="min-h-screen bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
+          <Bone className="h-7 w-28" />
+          <Bone className="h-8 w-40" />
+        </div>
+        <div className="mx-auto mt-16 flex max-w-2xl flex-col items-center gap-4 px-6">
+          <Bone className="h-5 w-56" />
+          <Bone className="h-10 w-full" />
+          <Bone className="h-4 w-4/5" />
+          <Bone className="mt-8 h-64 w-full rounded-xl" />
+        </div>
+      </SkeletonRegion>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-white text-slate-900">
+    <div className="fo-page-glow min-h-screen bg-white text-slate-900">
       {/* ---------- Header ---------- */}
       <header className="sticky top-0 z-30 border-b border-slate-100 bg-white/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
           <Logo size={26} textClassName="text-sm" />
           <nav className="hidden items-center gap-7 text-[13px] font-medium text-slate-500 md:flex">
             <a href="#usage" className="transition-colors hover:text-slate-900">
@@ -117,13 +133,15 @@ export default function HomePage() {
               Công nghệ
             </a>
           </nav>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
             <ThemeToggle compact />
             <Button variant="ghost" size="sm" asChild>
               <Link href="/login">Đăng nhập</Link>
             </Button>
             <Button size="sm" asChild>
-              <Link href="/register">Dùng thử miễn phí</Link>
+              <Link href="/register">
+                Dùng thử<span className="sr-only sm:not-sr-only"> miễn phí</span>
+              </Link>
             </Button>
           </div>
         </div>
@@ -139,19 +157,20 @@ export default function HomePage() {
             maskImage: "radial-gradient(ellipse 60% 50% at 50% 0%, black 40%, transparent 100%)",
           }}
         />
-        <div className="relative mx-auto max-w-2xl">
+        <div className="fo-fade-up relative mx-auto max-w-2xl">
           <div className="mx-auto mb-5 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-medium text-slate-600">
             <Sparkles className="h-3 w-3 text-primary" />
             Mobile-first field service operations
           </div>
           <h1 className="text-3xl font-semibold leading-[1.15] tracking-tight text-slate-900 md:text-[2.75rem]">
-            Từ bàn giao ca sửa
+            Nền tảng vận hành
             <br />
-            <span className="brand-gradient-text">đến xử lý hiện trường có bằng chứng.</span>
+            <span className="brand-gradient-text">dịch vụ hiện trường</span>
           </h1>
           <p className="mx-auto mt-4 max-w-lg text-[15px] leading-relaxed text-slate-500">
-            Nhận ca đã được tổng đài bàn giao, đưa đúng quy trình theo model thiết bị đến điện thoại kỹ thuật viên, rồi
-            lưu kết quả xử lý có trích dẫn nguồn vào kho chung của đội.
+            Từ bàn giao ca sửa đến xử lý hiện trường có bằng chứng. Nhận ca đã được tổng đài bàn giao, đưa đúng quy
+            trình theo model thiết bị đến điện thoại kỹ thuật viên, rồi lưu kết quả xử lý có trích dẫn nguồn vào kho
+            chung của đội.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
             <Button className="min-w-[180px] gap-2" asChild>
@@ -166,13 +185,16 @@ export default function HomePage() {
         </div>
 
         {/* mock app preview */}
-        <div className="relative z-10 mx-auto mt-12 max-w-3xl rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-200/60">
+        <div
+          style={fadeUp(2, 90).style}
+          className="fo-fade-up relative z-10 mx-auto mt-12 max-w-3xl rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-200/60"
+        >
           <div className="flex items-center gap-1.5 border-b border-slate-100 px-3 py-2">
             <span className="h-2 w-2 rounded-full bg-slate-200" />
             <span className="h-2 w-2 rounded-full bg-slate-200" />
             <span className="h-2 w-2 rounded-full bg-slate-200" />
           </div>
-          <div className="grid grid-cols-[160px_1fr] gap-0 text-left">
+          <div className="grid grid-cols-1 gap-0 text-left sm:grid-cols-[160px_1fr]">
             <div className="hidden border-r border-slate-100 p-3.5 sm:block">
               <div className="brand-gradient mb-3 h-7 w-full rounded-md opacity-90" />
               <div className="space-y-1.5">
@@ -212,16 +234,18 @@ export default function HomePage() {
       {/* ---------- Trust stats + tech strip ---------- */}
       <section id="tech" className="border-y border-slate-100 bg-slate-50/60 py-12">
         <p className="mb-7 text-center text-[11px] font-semibold uppercase tracking-widest text-slate-400">
-          Được đo kiểm thật, không phải con số quảng cáo
+          Số liệu kiểm chứng được
         </p>
         <div className="mx-auto grid max-w-3xl grid-cols-1 gap-8 px-6 text-center sm:grid-cols-3">
           {[
-            { value: "3 tầng", label: "Kiểm định dữ liệu Bronze → Silver → Gold" },
-            { value: "2 lớp", label: "Đánh giá độ tin cậy — người dùng + AI chấm điểm" },
-            { value: "100%", label: "Câu trả lời kèm trích dẫn nguồn, không hộp đen" },
-          ].map((s) => (
-            <div key={s.label}>
-              <p className="text-3xl font-semibold tracking-tight text-slate-900">{s.value}</p>
+            { value: 3, suffix: " tầng", label: "Kiểm định dữ liệu Bronze → Silver → Gold" },
+            { value: 2, suffix: " lớp", label: "Đánh giá độ tin cậy — người dùng + AI chấm điểm" },
+            { value: 100, suffix: "%", label: "Câu trả lời kèm trích dẫn nguồn, không hộp đen" },
+          ].map((s, i) => (
+            <div key={s.label} className={fadeUp(i).className} style={fadeUp(i, 90).style}>
+              <p className="text-3xl font-semibold tracking-tight text-slate-900">
+                <CountUp value={s.value} suffix={s.suffix} className="tabular-nums" />
+              </p>
               <p className="mt-1 text-[13px] text-slate-500">{s.label}</p>
             </div>
           ))}
@@ -238,7 +262,7 @@ export default function HomePage() {
         </p>
 
         <p className="mb-4 mt-12 text-center text-[11px] font-semibold uppercase tracking-widest text-slate-400">
-          Xây dựng trên nền tảng công nghệ đã kiểm chứng
+          Nền tảng công nghệ
         </p>
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-7 gap-y-2.5 px-6">
           {TECH.map((t) => (
@@ -254,11 +278,11 @@ export default function HomePage() {
         <div className="mx-auto mb-10 max-w-xl text-center">
           <p className="mb-2.5 text-[13px] font-semibold text-primary">Cách dùng</p>
           <h2 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-[1.9rem]">
-            Một hệ thống, ba cách đưa AI đến với dữ liệu
+            Ba cách dùng AI trên cùng dữ liệu
           </h2>
         </div>
 
-        <div className="mx-auto mb-6 flex w-fit gap-1 rounded-full border border-slate-200 bg-slate-50 p-1">
+        <div className="mx-auto mb-6 flex w-fit max-w-full flex-wrap justify-center gap-1 rounded-full border border-slate-200 bg-slate-50 p-1">
           {USE_TABS.map((t) => (
             <button
               key={t.key}
@@ -273,11 +297,11 @@ export default function HomePage() {
           ))}
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+        <div key={tab} className="fo-fade-up overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
           {tab === "chat" && (
             <div className="grid grid-cols-1 gap-0 sm:grid-cols-2">
               <div className="p-6">
-                <p className="text-[13px] font-semibold text-slate-900">Hỏi trực tiếp trong app</p>
+                <p className="text-[13px] font-semibold text-slate-900">Hỏi đáp trong ứng dụng</p>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-slate-500">
                   Tải tài liệu lên, đặt câu hỏi bằng ngôn ngữ tự nhiên — nhận câu trả lời kèm trích dẫn nguồn và điểm
                   tin cậy sau mỗi lượt.
@@ -316,7 +340,7 @@ export default function HomePage() {
           {tab === "embed" && (
             <div className="grid grid-cols-1 gap-0 sm:grid-cols-2">
               <div className="p-6">
-                <p className="text-[13px] font-semibold text-slate-900">Nhúng vào website khác</p>
+                <p className="text-[13px] font-semibold text-slate-900">Khung chat nhúng website</p>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-slate-500">
                   Cấp API key hoặc dán 1 thẻ iframe — khung chat của bạn xuất hiện ngay trên website công ty, dùng chung
                   kho tài liệu đã tải lên.
@@ -342,15 +366,16 @@ export default function HomePage() {
         <div className="mx-auto mb-12 max-w-2xl text-center">
           <p className="mb-2.5 text-[13px] font-semibold text-primary">Tính năng</p>
           <h2 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-[1.9rem]">
-            Một vòng vận hành khép kín cho dịch vụ hiện trường
+            Vòng vận hành khép kín
           </h2>
         </div>
 
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-          {FEATURES.map((f) => (
+          {FEATURES.map((f, i) => (
             <div
               key={f.title}
-              className={`rounded-xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md hover:shadow-slate-200/60 ${
+              style={fadeUp(i).style}
+              className={`fo-fade-up fo-hover-lift rounded-xl border border-slate-200 bg-white p-5 ${
                 f.big ? "md:col-span-2" : ""
               }`}
             >
@@ -369,19 +394,21 @@ export default function HomePage() {
         <div className="mx-auto max-w-5xl">
           <div className="mb-12 text-center">
             <p className="mb-2.5 text-[13px] font-semibold text-violet-400">Data Engineering</p>
-            <h2 className="text-2xl font-semibold tracking-tight md:text-[1.9rem]">
-              Không chỉ là chatbot — là cả một pipeline dữ liệu có thể audit
-            </h2>
+            <h2 className="text-2xl font-semibold tracking-tight md:text-[1.9rem]">Pipeline dữ liệu có thể audit</h2>
             <p className="mx-auto mt-3 max-w-xl text-[13px] leading-relaxed text-white/50">
-              Mỗi tài liệu tải lên đi qua kiến trúc Medallion đầy đủ, kiểm định chất lượng và được điều phối tự động.
-              Khác với hộp đen của các công cụ chat-với-tài-liệu thông thường, mọi câu trả lời đều truy ngược được về
-              trạng thái kiểm định thật của nguồn.
+              Không chỉ là chatbot. Mỗi tài liệu tải lên đi qua kiến trúc Medallion đầy đủ, kiểm định chất lượng và được
+              điều phối tự động. Khác với hộp đen của các công cụ chat-với-tài-liệu thông thường, mọi câu trả lời đều
+              truy ngược được về trạng thái kiểm định thật của nguồn.
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {PIPELINE_STEPS.map((s, i) => (
-              <div key={s.label} className="relative rounded-lg border border-white/10 bg-white/[0.03] p-3.5">
+              <div
+                key={s.label}
+                style={fadeUp(i).style}
+                className="fo-fade-up relative rounded-lg border border-white/10 bg-white/[0.03] p-3.5 transition-colors hover:border-white/25"
+              >
                 <span className="text-[11px] font-mono text-white/30">0{i + 1}</span>
                 <p className="mt-1.5 text-[13px] font-semibold">{s.label}</p>
                 <p className="mt-0.5 text-[11px] text-white/40">{s.sub}</p>
@@ -432,7 +459,7 @@ export default function HomePage() {
             {/* Audit-trail mockup — chứng minh trực quan, không chỉ mô tả bằng chữ */}
             <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
               <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-white/40">
-                Xem trước — mỗi câu trả lời đều kèm bằng chứng
+                Bằng chứng kèm từng câu trả lời
               </p>
               <div className="rounded-lg border border-white/10 bg-black/40 p-3.5">
                 <p className="text-[13px] leading-relaxed text-white/80">
@@ -470,7 +497,10 @@ export default function HomePage() {
         <div className="grid items-center gap-10 md:grid-cols-2">
           <div>
             <p className="mb-2.5 text-[13px] font-semibold text-primary">Bảo mật</p>
-            <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Dữ liệu của bạn, chỉ mình bạn thấy</h2>
+            <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
+              Kho dữ liệu riêng cho từng người dùng
+            </h2>
+            <p className="mt-2 text-[13px] text-slate-500">Dữ liệu của bạn, chỉ mình bạn thấy.</p>
             <ul className="mt-5 space-y-2.5">
               {[
                 "Mật khẩu băm bằng bcrypt, không lưu dạng thô",
@@ -512,11 +542,10 @@ export default function HomePage() {
       {/* ---------- Final CTA ---------- */}
       <section className="bg-[#0a0a0f] px-6 py-20 text-white">
         <div className="mx-auto flex max-w-4xl flex-col items-center gap-5 text-center">
-          <h2 className="text-2xl font-semibold tracking-tight md:text-[1.9rem]">
-            Sẵn sàng để tài liệu tự trả lời câu hỏi?
-          </h2>
+          <h2 className="text-2xl font-semibold tracking-tight md:text-[1.9rem]">Tài khoản dùng thử miễn phí</h2>
           <p className="max-w-md text-[13px] text-white/50">
-            Đăng ký miễn phí — tài khoản đầu tiên là admin. Không cần thẻ, không cần cài đặt gì thêm.
+            Sẵn sàng để tài liệu tự trả lời câu hỏi? Đăng ký miễn phí — tài khoản đầu tiên là admin. Không cần thẻ,
+            không cần cài đặt gì thêm.
           </p>
           <Button variant="secondary" className="min-w-[200px] shrink-0" asChild>
             <Link href="/register">Đăng ký ngay</Link>

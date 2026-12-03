@@ -183,11 +183,9 @@ export default function ChatWindow({ convId, initialMessages = [] }: Props) {
                 <div className="brand-gradient mx-auto flex h-14 w-14 items-center justify-center rounded-xl shadow-lg shadow-black/10">
                   <Send className="h-6 w-6 text-white" />
                 </div>
-                <h2 className="mt-4 text-xl font-semibold tracking-tight text-slate-900">
-                  Xin chào! Tôi có thể giúp gì?
-                </h2>
+                <h2 className="mt-4 text-xl font-semibold tracking-tight text-slate-900">Trợ lý tài liệu</h2>
                 <p className="mt-1.5 text-[13px] text-slate-500">
-                  Trả lời theo tài liệu đã tải lên (PDF, DOCX, TXT, ảnh)
+                  Xin chào! Trợ lý trả lời theo tài liệu đã tải lên (PDF, DOCX, TXT, ảnh)
                 </p>
                 <p className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-[11px] font-medium text-primary">
                   ↓ Gợi ý câu hỏi nằm ngay trên ô nhập chat

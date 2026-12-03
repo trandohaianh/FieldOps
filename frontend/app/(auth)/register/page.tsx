@@ -71,7 +71,7 @@ export default function RegisterPage() {
       <div className="w-full max-w-md text-center">
         <LogoMark size={56} className="mx-auto shadow-lg shadow-black/40" />
 
-        <h1 className="mt-6 text-3xl font-semibold tracking-tight">Tạo tài khoản</h1>
+        <h1 className="mt-6 text-3xl font-semibold tracking-tight">Tài khoản mới</h1>
         <p className="mt-2 text-sm text-white/50">
           Đã có tài khoản?{" "}
           <Link href="/login" className="font-medium text-white hover:underline">

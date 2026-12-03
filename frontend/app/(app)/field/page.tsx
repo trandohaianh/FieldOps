@@ -8,7 +8,6 @@ import {
   AlertCircle,
   BookOpen,
   Check,
-  ChevronRight,
   CircleUserRound,
   ClipboardCheck,
   FileText,
@@ -42,6 +41,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { loadSnapshot, saveSnapshot } from "@/lib/caseCache";
 import { formatDateTime } from "@/lib/utils";
+import { EmptyState, ListSkeleton, SkeletonRegion, StatCard, StatCardsSkeleton, fadeUp } from "@/components/lively";
 import api, {
   currentSession,
   getApiErrorMessage,
@@ -453,15 +453,15 @@ export default function FieldOperationsPage() {
   const completedCount = cases.filter((item) => item.status === "resolved").length;
 
   return (
-    <div className="h-full overflow-y-auto bg-background">
+    <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-[1500px] space-y-5 p-4 md:p-7">
-        <header className="flex flex-wrap items-center justify-between gap-4">
+        <header className="fo-fade-up flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">
               <Wrench className="h-4 w-4" /> Hiện trường
             </div>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 md:text-3xl">
-              Hỗ trợ xử lý ca tại hiện trường
+            <h1 className="fo-title-accent mt-2 text-2xl font-bold tracking-tight text-slate-900 md:text-3xl">
+              Ca sửa hiện trường
             </h1>
             <p className="mt-1 max-w-2xl text-sm text-slate-500">
               Tiếp nhận ca tổng đài đã bàn giao, tra quy trình đúng model thiết bị và ghi nhận kết quả xử lý.
@@ -575,18 +575,32 @@ export default function FieldOperationsPage() {
           </section>
         )}
 
-        <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <Metric icon={Radio} label="Ca đang hoạt động" value={activeCount} tone="indigo" />
-          <Metric icon={Activity} label="Chờ khách hàng" value={waitingCount} tone="amber" />
-          <Metric icon={ClipboardCheck} label="Đã hoàn tất" value={completedCount} tone="green" />
-          <Metric icon={Users} label="Thành viên đội" value={members.length} tone="blue" />
-        </section>
+        {loading ? (
+          <SkeletonRegion label="Đang tải số liệu ca">
+            <StatCardsSkeleton className="xl:grid-cols-4" />
+          </SkeletonRegion>
+        ) : (
+          <section aria-label="Tổng quan ca" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <StatCard index={0} icon={Radio} label="Ca đang hoạt động" value={activeCount} tone="brand" />
+            <StatCard index={1} icon={Activity} label="Chờ khách hàng" value={waitingCount} tone="attention" />
+            <StatCard
+              index={2}
+              icon={ClipboardCheck}
+              label="Đã hoàn tất"
+              value={completedCount}
+              tone="ok"
+              progress={cases.length ? completedCount / cases.length : undefined}
+              progressLabel="Tỉ lệ ca đã hoàn tất"
+            />
+            <StatCard index={3} icon={Users} label="Thành viên đội" value={members.length} tone="brand-3" />
+          </section>
+        )}
 
         {formOpen && (
-          <form onSubmit={createCase} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <form onSubmit={createCase} className="fo-fade-up rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="mb-4 flex items-center justify-between">
               <div>
-                <h2 className="font-semibold text-slate-900">Tạo ca sửa / bàn giao hiện trường</h2>
+                <h2 className="font-semibold text-slate-900">Phiếu ca sửa mới</h2>
                 <p className="mt-1 text-xs text-slate-500">Ghi lại triệu chứng và những gì tổng đài đã kiểm tra.</p>
               </div>
               <button type="button" onClick={() => setFormOpen(false)} className="text-sm text-slate-500">
@@ -640,7 +654,10 @@ export default function FieldOperationsPage() {
         )}
 
         <div className="grid min-h-[560px] gap-5 xl:grid-cols-[minmax(360px,0.9fr)_minmax(520px,1.5fr)]">
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <section
+            className={`${fadeUp(2).className} overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs`}
+            style={fadeUp(2).style}
+          >
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
               <div>
                 <h2 className="font-semibold text-slate-900">Hàng đợi ca sửa</h2>
@@ -657,9 +674,9 @@ export default function FieldOperationsPage() {
             </div>
             <div className="max-h-[690px] overflow-y-auto">
               {loading ? (
-                <div className="flex justify-center p-10">
-                  <LoaderCircle className="h-5 w-5 animate-spin text-indigo-600" />
-                </div>
+                <SkeletonRegion label="Đang tải danh sách ca">
+                  <ListSkeleton rows={4} />
+                </SkeletonRegion>
               ) : cases.length ? (
                 cases.map((item) => (
                   <button
@@ -700,18 +717,19 @@ export default function FieldOperationsPage() {
                   </button>
                 ))
               ) : (
-                <div className="px-6 py-14 text-center">
-                  <ClipboardCheck className="mx-auto h-8 w-8 text-slate-300" />
-                  <p className="mt-3 text-sm font-semibold text-slate-700">Chưa có ca sửa</p>
-                  <p className="mt-1 text-xs text-slate-500">Tạo ca đầu tiên từ thông tin bàn giao.</p>
-                </div>
+                <EmptyState art="inbox" title="Chưa có ca sửa" className="px-6 py-12">
+                  Tạo ca đầu tiên từ thông tin bàn giao.
+                </EmptyState>
               )}
             </div>
           </section>
 
           <div className="space-y-5">
             {selectedCase ? (
-              <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+              <section
+                className={`${fadeUp(3).className} overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs`}
+                style={fadeUp(3).style}
+              >
                 <div className="bg-slate-900 p-5 text-white">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-bold tracking-wide">
@@ -934,16 +952,21 @@ export default function FieldOperationsPage() {
                 </div>
               </section>
             ) : (
-              <div className="flex min-h-[350px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white text-center">
-                <ChevronRight className="h-8 w-8 text-slate-300" />
-                <h2 className="mt-3 text-sm font-semibold text-slate-700">Chọn một ca để xem chi tiết</h2>
-                <p className="mt-1 max-w-xs text-xs leading-5 text-slate-500">
-                  Thông tin bàn giao, checklist, tri thức và nhật ký sẽ được gom theo từng ca sửa.
-                </p>
+              <div
+                className={`${fadeUp(3).className} flex min-h-[350px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white text-center`}
+                style={fadeUp(3).style}
+              >
+                <EmptyState art="docs" title="Chi tiết ca sửa" titleAs="h2">
+                  Chọn một ca để xem chi tiết. Thông tin bàn giao, checklist, tri thức và nhật ký sẽ được gom theo từng
+                  ca sửa.
+                </EmptyState>
               </div>
             )}
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <section
+              className={`${fadeUp(4).className} rounded-2xl border border-slate-200 bg-white p-5 shadow-xs`}
+              style={fadeUp(4).style}
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
@@ -987,7 +1010,10 @@ export default function FieldOperationsPage() {
               )}
             </section>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <section
+              className={`${fadeUp(5).className} rounded-2xl border border-slate-200 bg-white p-5 shadow-xs`}
+              style={fadeUp(5).style}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
@@ -1036,36 +1062,6 @@ export default function FieldOperationsPage() {
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function Metric({
-  icon: Icon,
-  label,
-  value,
-  tone,
-}: {
-  icon: typeof Activity;
-  label: string;
-  value: number;
-  tone: "indigo" | "amber" | "green" | "blue";
-}) {
-  const tones = {
-    indigo: "bg-indigo-50 text-indigo-700",
-    amber: "bg-amber-50 text-amber-700",
-    green: "bg-emerald-50 text-emerald-700",
-    blue: "bg-sky-50 text-sky-700",
-  };
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-slate-500">{label}</span>
-        <span className={`rounded-lg p-2 ${tones[tone]}`}>
-          <Icon className="h-4 w-4" />
-        </span>
-      </div>
-      <p className="mt-3 text-2xl font-bold text-slate-900">{value}</p>
     </div>
   );
 }

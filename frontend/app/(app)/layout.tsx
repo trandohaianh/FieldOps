@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import Sidebar, { MobileMenuButton } from "@/components/Sidebar";
 import VerifyEmailBanner from "@/components/VerifyEmailBanner";
 import PrivacyConsentGate from "@/components/PrivacyConsentGate";
+import { Bone, SkeletonRegion, StatCardsSkeleton } from "@/components/lively";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -21,7 +22,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (!mounted || loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-muted-foreground text-sm">Đang tải...</div>
+      <SkeletonRegion label="Đang tải..." className="flex h-screen gap-3 bg-slate-50 p-0 md:p-3">
+        <div className="hidden w-[240px] shrink-0 space-y-3 px-3 py-5 md:block">
+          <Bone className="h-8 w-32" />
+          {Array.from({ length: 6 }, (_, i) => (
+            <Bone key={i} className="h-8 w-full" />
+          ))}
+        </div>
+        <div className="flex-1 space-y-6 bg-white p-4 md:rounded-xl md:border md:border-slate-200 md:p-6">
+          <Bone className="h-6 w-48" />
+          <StatCardsSkeleton />
+          <Bone className="h-48 w-full rounded-xl" />
+        </div>
+      </SkeletonRegion>
     );
   }
 
@@ -51,7 +64,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50 p-0 md:p-3 md:gap-3">
       <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
-      <div className="flex-1 flex flex-col min-w-0 bg-white md:rounded-xl md:border md:border-slate-200 md:shadow-xs overflow-hidden">
+      <div className="fo-page-glow flex-1 flex flex-col min-w-0 bg-white md:rounded-xl md:border md:border-slate-200 md:shadow-xs overflow-hidden">
         <header className="h-12 border-b border-border flex items-center gap-3 px-4 shrink-0">
           <MobileMenuButton onOpen={() => setMobileOpen(true)} />
           <span className="text-[13px] font-semibold tracking-tight text-slate-900">{section}</span>

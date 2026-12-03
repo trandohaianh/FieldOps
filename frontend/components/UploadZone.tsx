@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import LineageBadge from "@/components/LineageBadge";
 import { cn } from "@/lib/utils";
+import { EmptyState } from "@/components/lively";
 
 const ALLOWED_EXT = ["pdf", "docx", "txt", "png", "jpg", "jpeg", "gif", "webp"];
 
@@ -231,7 +232,9 @@ export default function UploadZone({
               {docs.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="p-4 text-center text-muted-foreground">
-                    Chưa có tài liệu — tải file lên ở trên
+                    <EmptyState art="docs" compact>
+                      Chưa có tài liệu — tải file lên ở trên
+                    </EmptyState>
                   </td>
                 </tr>
               ) : (
