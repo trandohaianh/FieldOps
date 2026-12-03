@@ -204,13 +204,67 @@ def test_cached_answer_never_leaks_to_another_user(routing):
     assert api_owner.json()["answer_tier"] == "cache"  # user 1's own entry, not user 2's
 
 
-def test_follow_up_with_history_is_not_cached(routing):
+def test_repeated_question_in_the_same_conversation_uses_the_cache(routing, quota_db):
+    # Trước đây mọi câu sau câu đầu của hội thoại đều bỏ qua cache: hỏi lại đúng câu vẫn tốn AI.
+    client, _actor, state, new_conversation, usage, _ = routing
+    conversation = new_conversation()
+    first = client.post(f"/chat/{conversation}", json={"question": ADVICE})
+    again = client.post(f"/chat/{conversation}", json={"question": ADVICE})
+    done = done_frame(again)
+    assert done["answer_tier"] == "cache"
+    assert state["llm_calls"] == 1 and usage() == 1 and state["budget_reservations"] == 1
+    assert streamed_text(again) == streamed_text(first)
+    with quota_db.sessions() as db:
+        assert db.get(Message, done["message_id"]).llm_called is False
+
+
+def test_self_contained_question_mid_conversation_is_cached_and_answered_without_history(routing):
+    # Câu tự đủ nghĩa không cần lịch sử: gửi AI như câu đầu, nên câu trả lời dùng lại được ở hội thoại khác.
+    client, _actor, state, new_conversation, _usage, _ = routing
+    conversation = new_conversation()
+    earlier = "Công suất thu trên màn hình ONT ghi nhận ở đâu?"
+    client.post(f"/chat/{conversation}", json={"question": earlier})
+    calls = state["llm_calls"]
+    asked = client.post(f"/chat/{conversation}", json={"question": ADVICE})
+    assert done_frame(asked)["answer_tier"] == "llm"
+    assert earlier not in state["prompts"][-1], "câu tự đủ nghĩa không kèm lịch sử hội thoại"
+    elsewhere = client.post(f"/chat/{new_conversation()}", json={"question": ADVICE})
+    assert done_frame(elsewhere)["answer_tier"] == "cache"
+    assert state["llm_calls"] == calls + 1
+
+
+def test_real_follow_up_still_goes_to_the_model_with_history_and_is_not_cached(routing):
     client, _actor, state, new_conversation, _usage, _ = routing
     conversation = new_conversation()
     client.post(f"/chat/{conversation}", json={"question": ADVICE})
-    again = client.post(f"/chat/{conversation}", json={"question": ADVICE})
-    assert done_frame(again)["answer_tier"] == "llm"
-    assert state["llm_calls"] == 2
+    follow_up = "Còn công suất thu thì sao?"
+    first = client.post(f"/chat/{conversation}", json={"question": follow_up})
+    assert done_frame(first)["answer_tier"] == "llm"
+    assert ADVICE in state["prompts"][-1], "câu nối tiếp phải kèm lịch sử"
+    second = client.post(f"/chat/{conversation}", json={"question": follow_up})
+    assert done_frame(second)["answer_tier"] == "llm"
+    assert state["llm_calls"] == 3
+
+
+def test_off_topic_question_mid_conversation_is_refused_without_the_model(routing):
+    # Trước đây câu lạc đề sau câu đầu của hội thoại luôn được gửi AI.
+    client, _actor, state, new_conversation, usage, _ = routing
+    conversation = new_conversation()
+    client.post(f"/chat/{conversation}", json={"question": ADVICE})
+    response = client.post(f"/chat/{conversation}", json={"question": "Hôm nay thời tiết tại Hà Nội thế nào?"})
+    assert done_frame(response)["answer_tier"] == "refused"
+    assert streamed_text(response) == answer_tiers.LOW_RELEVANCE_MESSAGE
+    assert state["llm_calls"] == 1 and usage() == 1
+
+
+def test_embed_widget_repeat_in_the_same_session_uses_the_cache(routing):
+    client, _actor, state, _new_conversation, usage, _ = routing
+    widget = {"X-Embed-Token": "quota-embed-token"}
+    first = done_frame(client.post("/embed/chat", json={"question": ADVICE}, headers=widget))
+    body = {"question": ADVICE, "conversation_id": first["conversation_id"], "session_token": first["session_token"]}
+    again = client.post("/embed/chat", json=body, headers=widget)
+    assert done_frame(again)["answer_tier"] == "cache"
+    assert state["llm_calls"] == 1 and usage() == 1
 
 
 def test_public_api_and_embed_use_the_cache_and_skip_quota(routing):

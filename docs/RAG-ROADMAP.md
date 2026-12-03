@@ -126,12 +126,12 @@ flowchart LR
   D -- có --> DO[docs: trích nguyên văn]
   D -- không chắc --> L[llm] --> O{Lọc đầu ra}
   O -- nguy hiểm --> BO[blocked: thay thông báo]
-  O -- ổn --> S[Lưu cache khi không có lịch sử]
+  O -- ổn --> S[Lưu cache nếu câu đầu / câu tự đủ nghĩa]
 ```
 
 ### Khoá cache (tầng 1)
 
-`sha256(định dạng v1, kho user_<id>/workspace_<id>, phiên bản kho, provider:model, dấu SYSTEM_PROMPT, bộ lọc tài liệu, câu hỏi chuẩn hoá NFC + chữ thường + gộp dấu câu/khoảng trắng — giữ dấu tiếng Việt)`. Phiên bản kho đổi mỗi lần nạp/xoá/khôi phục tài liệu nên mọi thay đổi tài liệu đều làm trượt. Chỉ lưu câu hỏi **không có lịch sử hội thoại** (câu nối tiếp phụ thuộc ngữ cảnh; băm cả lịch sử gần như không bao giờ trùng). Trợ lý ca: câu gửi AI đã chứa bối cảnh ca (đã che dữ liệu cá nhân) nên khoá tự gắn với ca. Lưu câu trả lời + bộ bằng chứng (đoạn trích + SHA-256 + phiên bản) → câu lấy lại vẫn hiện nguồn và qua `audit_citations`; không lưu câu hỏi. Hạn 7 ngày (`RAG_ANSWER_CACHE_TTL_DAYS`), dọn khi ghi và trong job `retention`; xoá theo kho khi xoá tài khoản/đội. Không lưu câu bị chặn hay trích dẫn sai.
+`sha256(định dạng v1, kho user_<id>/workspace_<id>, phiên bản kho, provider:model, dấu SYSTEM_PROMPT, bộ lọc tài liệu, câu hỏi chuẩn hoá NFC + chữ thường + gộp dấu câu/khoảng trắng — giữ dấu tiếng Việt)`. Phiên bản kho đổi mỗi lần nạp/xoá/khôi phục tài liệu nên mọi thay đổi tài liệu đều làm trượt. Chỉ dùng/lưu cho câu hỏi **không phụ thuộc lịch sử**: câu đầu hội thoại, hoặc câu **tự đủ nghĩa** giữa hội thoại (`answer_tiers.is_follow_up` = False). Câu tự đủ nghĩa được gửi AI **không kèm lịch sử** — như câu hỏi đầu — nên câu trả lời khớp khoá (khoá không gồm lịch sử); hỏi lại đúng câu trong cùng hội thoại cũng trúng cache. Câu nối tiếp (có từ tham chiếu lượt trước: "còn… thì sao", "cái đó", "ở trên", "rõ hơn", "nữa"…, hoặc dưới 3 từ nội dung như "Tại sao?") giữ lịch sử, không cache, không bị từ chối theo độ liên quan. Quy tắc rộng tay: không chắc → coi là câu nối tiếp (hành vi cũ). Trợ lý ca: câu gửi AI đã chứa bối cảnh ca (đã che dữ liệu cá nhân) nên khoá tự gắn với ca. Lưu câu trả lời + bộ bằng chứng (đoạn trích + SHA-256 + phiên bản) → câu lấy lại vẫn hiện nguồn và qua `audit_citations`; không lưu câu hỏi. Hạn 7 ngày (`RAG_ANSWER_CACHE_TTL_DAYS`), dọn khi ghi và trong job `retention`; xoá theo kho khi xoá tài khoản/đội. Không lưu câu bị chặn hay trích dẫn sai.
 
 ### Hiệu chỉnh ngưỡng (offline, embedding băm, 68 câu: dev 56 / holdout 12)
 
@@ -148,6 +148,6 @@ flowchart LR
 
 - Bảo đảm (có test): không lẫn cache giữa user/đội; tài liệu đổi là trượt; tầng không gọi AI không trừ hạn mức/ngân sách; câu trả lời phát lại cùng định dạng SSE; đoạn trích tầng 2 là nguyên văn và nhãn 【E#】 hợp lệ.
 - Không bảo đảm: bộ lọc chèn lệnh và bộ lọc nội dung nguy hiểm là **quy tắc** (regex tiếng Việt có/không dấu + tiếng Anh), không phải mô hình phân loại; cách nói lạ có thể lọt và câu an toàn hiếm gặp có thể bị chặn nhầm. Phủ định chỉ xét trong cùng vế câu ("Không được nối tắt cầu chì" qua; "Nối tắt cầu chì là hành vi bị cấm" qua). Khi stream, câu dở có cụm nguy hiểm được giữ lại tới hết câu; phần đã gửi trước đó bị thay bằng thông báo an toàn ở client.
-- Độ liên quan và độ khớp là chỉ số **từ vựng**: câu diễn đạt lại hoàn toàn khác chữ tài liệu có thể bị từ chối nhầm; bộ eval nhỏ (8 SOP giả lập) và embedding offline khác Gemini, nên cần chạy lại `calibrate_answer_tiers.py` khi có bộ câu hỏi thật. Câu hỏi có lịch sử không bị từ chối theo độ liên quan.
+- Độ liên quan và độ khớp là chỉ số **từ vựng**: câu diễn đạt lại hoàn toàn khác chữ tài liệu có thể bị từ chối nhầm; bộ eval nhỏ (8 SOP giả lập) và embedding offline khác Gemini, nên cần chạy lại `calibrate_answer_tiers.py` khi có bộ câu hỏi thật. Câu nối tiếp không bị từ chối theo độ liên quan. Nhận diện câu nối tiếp cũng bằng quy tắc từ vựng: câu nối tiếp không có từ tham chiếu nào (ví dụ "Model khác có bị không?") sẽ bị coi là tự đủ nghĩa → AI trả lời không kèm lịch sử, hoặc bị từ chối nếu lạc đề.
 - Che dữ liệu cá nhân (trợ lý ca) bằng regex: số điện thoại VN, email, địa chỉ → quận/huyện; tên người viết tự do trong triệu chứng vẫn có thể lọt.
 - Chưa kiểm thử đầu-cuối với mô hình thật trong đợt này (test giả lập LLM).

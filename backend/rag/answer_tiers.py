@@ -127,6 +127,45 @@ def relevance(question: str, chunks) -> float | None:
     return coverage(terms, found)
 
 
+# ----------------------------------------------------------------------------- câu nối tiếp
+# Câu tự đủ nghĩa giữa hội thoại được xử lý như câu hỏi đầu: dùng/lưu cache, bị từ chối khi lạc đề, và
+# gửi AI KHÔNG kèm lịch sử (để câu trả lời lưu cache không phụ thuộc lượt trước). Câu nối tiếp giữ
+# hành vi cũ. Hướng sai nguy hiểm là coi câu nối tiếp là tự đủ nghĩa (AI mất ngữ cảnh), nên quy tắc
+# rộng tay: có dấu hiệu tham chiếu lượt trước, hoặc quá ít từ nội dung để tự đứng → câu nối tiếp.
+_FOLLOW_UP_WORDS = frozenset("đó này kia ấy nó họ vậy nữa".split())
+_FOLLOW_UP_PHRASES = re.compile(
+    r"""(?ix)
+    ^\s*(?:còn|thế(?!\s+nào)|vậy|và|rồi|nhưng|nếu\s+thế)\b
+  | \bthì\s+sao\b | \bthế\s+thì\b | \bvậy\s+thì\b
+  | \b(?:ở|như|nói|kể|bên|phía|câu|mục|phần)\s+trên\b | \btrên\s+kia\b
+  | \b(?:rõ|chi\s+tiết|cụ\s+thể|kỹ|dễ\s+hiểu)\s+hơn\b
+  | \b(?:vừa\s+(?:rồi|nói|hỏi)|lúc\s+nãy|ban\s+nãy|câu\s+trước|lần\s+trước|như\s+đã\s+nói)\b
+  | \b(?:it|its|that|this|these|those|they|them|above|previous|earlier|more)\b
+  | \b(?:what|how)\s+about\b | \band\s+then\b
+    """
+)
+# Người gõ không dấu: chỉ các cụm không trùng nghĩa khi bỏ dấu ("do" có thể là "đỏ" nên không dùng).
+_FOLLOW_UP_PLAIN = re.compile(
+    r"""(?ix)
+    ^\s*(?:con|the\s+con|vay\s+con)\b
+  | \bthi\s+sao\b | \bvay\s+thi\b | \bthe\s+thi\b | \bcai\s+(?:do|nay|kia)\b | \bdieu\s+(?:do|nay)\b
+  | \b(?:o|nhu|noi|ke)\s+tren\b | \b(?:ro|chi\s+tiet|cu\s+the)\s+hon\b
+    """
+)
+_MIN_STANDALONE_TERMS = 3
+
+
+def is_follow_up(question: str) -> bool:
+    """Câu hỏi có dựa vào lượt trước không ("Còn E-311 thì sao?", "Cái đó là gì?", "Tại sao?")."""
+    text = " ".join(unicodedata.normalize("NFC", question or "").lower().split())
+    if len(question_terms(text)) < _MIN_STANDALONE_TERMS:
+        return True
+    words = set(_TOKEN_RE.findall(text))
+    if words & _FOLLOW_UP_WORDS or _FOLLOW_UP_PHRASES.search(text):
+        return True
+    return text == fold_accents(text) and bool(_FOLLOW_UP_PLAIN.search(text))
+
+
 # ----------------------------------------------------------------------------- câu hỏi cần suy luận
 # Hỏi cách làm / lý do / lời khuyên / so sánh / xác nhận đúng-sai: một đoạn trích nguyên văn
 # không trả lời đúng kiểu câu hỏi này → luôn để AI (có quy tắc an toàn + bộ lọc đầu ra).

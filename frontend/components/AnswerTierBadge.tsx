@@ -45,11 +45,14 @@ const TIERS: Record<AnswerTier, { label: string; title: string; icon: LucideIcon
 export default function AnswerTierBadge({ tier, className }: { tier?: AnswerTier | null; className?: string }) {
   if (!tier || !(tier in TIERS)) return null;
   const { label, title, icon: Icon, className: tone } = TIERS[tier];
+  // `relative`: khối chứa của chữ sr-only bên dưới. Thiếu nó, chữ ẩn (position:absolute) lấy khung
+  // ScrollArea của chat làm khối chứa, nằm lệch xuống dưới và làm khung đó cuộn được → mở lại hội
+  // thoại thì cả vùng tin nhắn trôi lên, khung chat trống (tests/test_web_chat_open.py).
   return (
     <span
       title={title}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium leading-4",
+        "relative inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium leading-4",
         tone,
         className,
       )}

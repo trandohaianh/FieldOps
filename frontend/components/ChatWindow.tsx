@@ -46,9 +46,38 @@ export default function ChatWindow({ convId, initialMessages = [] }: Props) {
     }
   }, [docs, selectedSource]);
 
+  // Giữ khung chat ở cuối: khi có tin mới/token mới, và khi khung đổi cỡ trong lúc người dùng đang ở cuối
+  // (ô chọn tài liệu + gợi ý câu hỏi tải xong sau tin nhắn làm khung thấp đi, che mất phần cuối).
+  // Chỉ cuộn đúng khung tin nhắn: scrollIntoView cuộn cả các khung bao ngoài (kể cả khung overflow:hidden).
+  const pinnedRef = useRef(true);
+  const scrollToEnd = useCallback(() => {
+    const viewport = bottomRef.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
+    if (viewport) viewport.scrollTop = viewport.scrollHeight;
+  }, []);
+
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+    pinnedRef.current = true;
+    scrollToEnd();
+  }, [messages, loading, scrollToEnd]);
+
+  useEffect(() => {
+    const viewport = bottomRef.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
+    const list = bottomRef.current?.parentElement;
+    if (!viewport || !list || typeof ResizeObserver === "undefined") return;
+    const onScroll = () => {
+      pinnedRef.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 48;
+    };
+    const observer = new ResizeObserver(() => {
+      if (pinnedRef.current) scrollToEnd();
+    });
+    observer.observe(viewport);
+    observer.observe(list);
+    viewport.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      viewport.removeEventListener("scroll", onScroll);
+    };
+  }, [scrollToEnd]);
 
   const pollEvalScore = useCallback(
     async (messageId: number) => {

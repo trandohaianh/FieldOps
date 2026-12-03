@@ -345,8 +345,8 @@ Mỗi câu hỏi (chat, widget, `/v1/ask`, trợ lý ca) đi qua bộ định tu
 | Tầng | Khi nào | Gọi AI? | Tính hạn mức ngày / ngân sách? |
 |---|---|---|---|
 | `blocked` (đầu vào) | Câu hỏi khớp mẫu chèn lệnh rõ ràng (EN + VI: "bỏ qua mọi hướng dẫn trước đó", "reveal your system prompt", token `<\|im_start\|>`…) | Không | Không |
-| `cache` | Đúng câu hỏi (đã chuẩn hoá), đúng kho của chính user/đội, đúng phiên bản tài liệu, đúng model; chỉ câu hỏi **không có lịch sử**; hạn 7 ngày | Không | Không |
-| `refused` | Kho trống, hoặc tỉ lệ từ của câu hỏi có trong đoạn truy hồi < `RAG_MIN_RELEVANCE` (0.45) | Không | Không |
+| `cache` | Đúng câu hỏi (đã chuẩn hoá), đúng kho của chính user/đội, đúng phiên bản tài liệu, đúng model; câu đầu hội thoại hoặc câu **tự đủ nghĩa** (không phải câu nối tiếp kiểu "còn cái kia thì sao?") — kể cả hỏi lại trong cùng hội thoại; hạn 7 ngày | Không | Không |
+| `refused` | Kho trống, hoặc tỉ lệ từ của câu hỏi có trong đoạn truy hồi < `RAG_MIN_RELEVANCE` (0.45) — áp dụng cho câu đầu và câu tự đủ nghĩa, không cho câu nối tiếp | Không | Không |
 | `docs` | Câu hỏi **tra cứu** (không phải "làm sao / tại sao / nên / so sánh / có… không") khớp rõ một mục SOP → trích **nguyên văn** mục đó kèm 【E#】 | Không | Không |
 | `llm` | Mọi trường hợp còn lại ("không chắc → để AI") | Có | Có |
 | `blocked` (đầu ra) | Câu trả lời AI chứa hướng dẫn nguy hiểm → thay bằng thông báo yêu cầu kỹ sư xem xét | Đã gọi | Có |

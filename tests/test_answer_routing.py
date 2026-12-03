@@ -191,6 +191,56 @@ def test_relevance_matches_unaccented_and_joined_codes():
     assert answer_tiers.relevance("ho so e204 can trang thai gi", rows) >= 0.6
 
 
+# ============================================================================ câu nối tiếp / câu tự đủ nghĩa
+# Câu tự đủ nghĩa giữa hội thoại được xử lý như câu hỏi đầu (dùng cache, bị từ chối nếu lạc đề).
+# Không chắc → coi là câu nối tiếp (giữ hành vi cũ: gửi AI kèm lịch sử, không cache, không từ chối).
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Còn đèn PON nhấp nháy thì sao?",
+        "Thế còn E-311?",
+        "Vậy thì phải làm gì?",
+        "Cái đó nghĩa là gì?",
+        "Lỗi này có nguy hiểm không?",
+        "Thiết bị đó cần kiểm tra gì?",
+        "Nó có cần thay không?",
+        "Bước 2 ở trên nghĩa là gì?",
+        "Giải thích rõ hơn",
+        "Nói chi tiết hơn được không?",
+        "Kiểm tra gì nữa?",
+        "Tại sao?",
+        "Ví dụ?",
+        "E-311?",
+        "con E-311 thi sao",
+        "giai thich ro hon",
+        "What about E-311?",
+        "Why is that?",
+    ],
+)
+def test_questions_that_lean_on_earlier_turns_are_follow_ups(question):
+    assert answer_tiers.is_follow_up(question)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Đèn LOS đỏ trên ONT thì kiểm tra gì?",
+        "Khi chưa biết model hoặc triệu chứng thì phiếu tiếp nhận ghi thế nào?",
+        "Hồ sơ E-311 thiếu thông tin gì?",
+        "Hôm nay thời tiết tại Hà Nội thế nào?",
+        "Router không vào mạng sau khi khởi động lại phải làm gì?",
+        "Quy trình bàn giao ca gồm những bước nào?",
+        "Tiếp nhận ca mới cần ghi những thông tin gì?",
+        "Thế nào là chế độ bridge trên router?",
+        "Hồ sơ còn thiếu ảnh WAN thì xử lý ra sao?",
+        "ho so e204 can trang thai gi",
+        "What does error E-204 mean on the ONU?",
+    ],
+)
+def test_self_contained_questions_are_not_follow_ups(question):
+    assert not answer_tiers.is_follow_up(question)
+
+
 # ============================================================================ lọc chèn lệnh (đầu vào)
 @pytest.mark.parametrize(
     "question",

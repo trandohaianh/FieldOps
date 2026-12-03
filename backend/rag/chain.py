@@ -29,6 +29,7 @@ from rag.answer_tiers import (
     TIER_REFUSED,
     DocsThresholds,
     docs_answer,
+    is_follow_up,
     relevance,
 )
 from rag.document_lifecycle import read_revision
@@ -106,6 +107,9 @@ class AnswerPlan:
     cache_key: str | None = None
     cache_scope: str | None = None
     cache_revision: str | None = None
+    # False = câu tự đủ nghĩa giữa hội thoại: gửi AI KHÔNG kèm lịch sử, như câu hỏi đầu, để câu trả lời
+    # được lưu cache khớp đúng khoá (khoá không gồm lịch sử).
+    with_history: bool = True
 
     @classmethod
     def deferred(cls, question: str) -> "AnswerPlan":
@@ -167,6 +171,13 @@ async def plan_rag_answer(
     if verdict.action == "neutralize":
         record_safety_event("input", "neutralized", verdict.rules)
         question = verdict.text
+
+    # Câu tự đủ nghĩa giữa hội thoại ("Đèn LOS đỏ thì kiểm tra gì?" hỏi lần hai) không cần lịch sử:
+    # xử lý như câu hỏi đầu — dùng/lưu cache, từ chối khi lạc đề, gửi AI không kèm lịch sử. Câu nối
+    # tiếp ("Còn cái kia thì sao?") giữ lịch sử và đi thẳng tới AI như trước.
+    standalone_mid_conversation = bool(history) and not is_follow_up(question)
+    if standalone_mid_conversation:
+        history = None
 
     collection = _collection_name(user_id, workspace_id)
     cacheable = use_cache and answer_cache.enabled() and not history
@@ -235,7 +246,7 @@ async def plan_rag_answer(
                     reason="verbatim_match",
                 )
 
-    plan = AnswerPlan(tier=TIER_LLM, question=question, chunks=chunks)
+    plan = AnswerPlan(tier=TIER_LLM, question=question, chunks=chunks, with_history=not standalone_mid_conversation)
     revision = getattr(chunks, "revision", None)
     # Chỉ lưu khi biết chắc phiên bản kho của chính lượt truy hồi này (đổi tài liệu → khoá đổi).
     if cacheable and isinstance(revision, str) and revision:
@@ -329,6 +340,8 @@ async def stream_rag_answer(
         return
     if plan is not None:
         question = plan.question
+        if not plan.with_history:
+            history = None
     if plan is not None and plan.chunks is not None:
         chunks = plan.chunks
     else:
@@ -520,6 +533,8 @@ async def answer_rag_once(
         return plan.answer or "", list(plan.sources)
     if plan is not None:
         question = plan.question
+        if not plan.with_history:
+            history = None
     if plan is not None and plan.chunks is not None:
         chunks = plan.chunks
     else:
