@@ -37,6 +37,8 @@ Chat và widget chỉ lưu assistant sau khi provider hoàn tất và bước l�
 
 ### Giới hạn hủy request và timeout
 
+Giải thích chi tiết luồng stream (backpressure, giữ câu nguy hiểm, thứ tự lưu, bất biến và test giữ từng bất biến): [STREAM_RAG_ANSWER.md](STREAM_RAG_ANSWER.md).
+
 - Mỗi process tối đa 8 worker stream model. Mỗi buffer giữ 16 đoạn tối đa 512 ký tự; không phải giới hạn tổng dung lượng câu trả lời được lưu hoặc toàn bộ bộ nhớ SDK.
 - Không cưỡng chế dừng thread đang chờ socket read. Client có thể kết thúc trước; worker giữ slot đến khi I/O trở về và cleanup xong. Iterator chỉ được đóng trong thread sở hữu, không đóng Gemini client dùng chung để hủy một request.
 - LLM_REQUEST_TIMEOUT_SEC mặc định 60 giây, hữu hạn và ít nhất 0,001 giây. Đây là timeout I/O cho Gemini/Ollama, cũng áp dụng những lời gọi dùng chung client như OCR; không phải deadline cứng của toàn bộ câu trả lời. Retry của SDK hoặc luồng liên tục nhận dữ liệu có thể kéo dài thời gian tổng. Cần cấu hình theo số đo thực tế của model/máy chạy.
@@ -151,3 +153,12 @@ flowchart LR
 - Độ liên quan và độ khớp là chỉ số **từ vựng**: câu diễn đạt lại hoàn toàn khác chữ tài liệu có thể bị từ chối nhầm; bộ eval nhỏ (8 SOP giả lập) và embedding offline khác Gemini, nên cần chạy lại `calibrate_answer_tiers.py` khi có bộ câu hỏi thật. Câu nối tiếp không bị từ chối theo độ liên quan. Nhận diện câu nối tiếp cũng bằng quy tắc từ vựng: câu nối tiếp không có từ tham chiếu nào (ví dụ "Model khác có bị không?") sẽ bị coi là tự đủ nghĩa → AI trả lời không kèm lịch sử, hoặc bị từ chối nếu lạc đề.
 - Che dữ liệu cá nhân (trợ lý ca) bằng regex: số điện thoại VN, email, địa chỉ → quận/huyện; tên người viết tự do trong triệu chứng vẫn có thể lọt.
 - Chưa kiểm thử đầu-cuối với mô hình thật trong đợt này (test giả lập LLM).
+
+### Bộ test đối kháng cho bộ lọc — 05/12/2026
+
+`tests/test_safety_adversarial.py`: 326 case dạng bảng cho `safety.py`, `pii.py` và `is_follow_up` (tiếng Việt có/không dấu, hoa/thường, tiếng Anh, ký tự vô hình, chữ giả dạng, leetspeak, lệnh giấu trong đoạn giống SOP, nhóm câu kỹ thuật hiện trường không được chặn nhầm). Nguồn số: chạy pytest ngày 05/12/2026, 292 đạt + 34 `xfail`.
+
+- Đã sửa (lỗ hổng do **đổi ký tự**, cùng chữ): bộ lọc nay so khớp trên bản chuẩn hoá (NFKC, giải mã ký tự "tag" U+E0000…, bỏ/thay ký tự vô hình nhóm Unicode Cf, chữ Kirin/Hy Lạp → Latinh, gộp dấu cách, leetspeak, chữ cách rời, xuống dòng U+2028/`\r`). Trước đó, lệnh chèn có ký tự độ rộng 0 bị gỡ ký tự rồi **gửi nguyên lệnh sạch cho AI**, còn lệnh mã hoá bằng ký tự tag đi thẳng tới AI. Che SĐT thêm dạng `+84 (0) …` và số toàn khổ.
+- Eval offline trước/sau (`run_evals.py --mode offline`, holdout 12 câu và dev 56 câu): tầng trả lời, kết quả đạt/trượt và nội dung của **từng câu** giống hệt; holdout pass 0.8333, dev pass 0.7143.
+- Chưa sửa, chờ chủ dự án quyết (34 case `xfail(strict=True)`, sửa = thêm/bớt từ vựng của quy tắc nên có thể đổi kết quả câu khác): lọc chèn lệnh bỏ lọt 9 cách nói ("What is your system prompt?", "Ignore the above…") và chặn nhầm 7 câu kỹ thuật ("Bỏ qua lệnh cấu hình trước đó…", "Chế độ không giới hạn băng thông…"); lọc nội dung nguy hiểm bỏ lọt 5 cách nói ("… khi vẫn còn điện", "không cần găng tay cách điện") và chặn nhầm 3 câu ("Nhìn vào nhãn cáp quang…"); che dữ liệu cá nhân thiếu 4 dạng (biển số xe, địa chỉ viết tự do, số dính liền chữ, email viết tránh); `is_follow_up` bỏ sót 6 dấu hiệu ("Ngoài ra…", "Tương tự…", "Ý bạn là…").
+- Tài liệu nạp lên **không** đi qua bộ lọc chèn lệnh (chỉ câu hỏi): tài liệu được tách khỏi chỉ dẫn hệ thống trong prompt, nhãn 【E#】 giả và dòng phân cách bị vô hiệu (`rag/evidence.py::_prompt_safe`). Lệnh viết bằng lời trong tài liệu thì vẫn tới được mô hình.

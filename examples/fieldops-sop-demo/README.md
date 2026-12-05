@@ -10,7 +10,7 @@ Bộ giả lập để thử RAG: 8 file TXT, 60 câu hỏi ứng viên (48 có 
 Để thử trong ứng dụng, tải 8 TXT vào Tài liệu của đội ở workspace được phép dùng. Việc embedding theo cấu hình có thể gọi API; bộ offline dưới đây không ingest hoặc gọi model.
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/run_eval_benchmark.py --offline --dataset examples/fieldops-sop-demo/lexical-benchmark.json --output evaluation.local/fieldops-demo.lexical.json
+.\backend\.venv\Scripts\python.exe -B backend/scripts/run_eval_benchmark.py --offline --dataset examples/fieldops-sop-demo/lexical-benchmark.json --output evaluation.local/fieldops-demo.lexical.json
 ```
 
 Để bắt đầu gán nhãn, tạo bản làm việc trong thư mục riêng, đọc từng SOP rồi sửa câu hỏi/nguồn/đáp án và target. Dùng `backend/scripts/rag_review.py approve-case` để ghi nhận người chấm; export dev và holdout riêng. Không tự đánh dấu đã duyệt các nhãn do bộ mẫu tạo sẵn. Hướng dẫn đầy đủ tại [RAG-EVALUATION-GUIDE.md](../../docs/RAG-EVALUATION-GUIDE.md).

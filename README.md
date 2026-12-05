@@ -380,7 +380,7 @@ Quota hiện được lưu độc lập với lịch sử chat và dùng chung c
 Benchmark truy xuất tổng hợp FieldOps (offline, không gọi LLM/API) được chạy trong CI:
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/run_eval_benchmark.py --offline --output fieldops_eval_results.json --fail-on-regression
+.\backend\.venv\Scripts\python.exe -B backend/scripts/run_eval_benchmark.py --offline --output fieldops_eval_results.json --fail-on-regression
 ```
 
 ---
