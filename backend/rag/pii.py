@@ -15,12 +15,15 @@ EMAIL_PLACEHOLDER = "[đã ẩn email]"
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 # Số Việt Nam: 0xx… hoặc +84 / (84), có thể cách bằng dấu cách, chấm, gạch: 0912 345 678,
-# +84 912.345.678, (028) 3823 4567. Không chạm mã lỗi (E-204), IP, serial chữ+số, giờ (08:30).
-_PHONE = re.compile(r"(?<![\w+])(?:\(?\+?84\)?[\s.\-]?|\(?0)\d{1,3}\)?(?:[\s.\-]?\d){6,9}(?!\w)")
+# +84 912.345.678, +84 (0) 912 345 678, (028) 3823 4567. Không chạm mã lỗi (E-204), IP, serial
+# chữ+số, giờ (08:30).
+_PHONE = re.compile(r"(?<![\w+])(?:\(?\+?84\)?[\s.\-]?(?:\(0\)[\s.\-]?)?|\(?0)\d{1,3}\)?(?:[\s.\-]?\d){6,9}(?!\w)")
+# Ký tự toàn khổ (bàn phím IME): "０９１２…" → "0912…", "＠" → "@" để các mẫu trên nhận ra.
+_FULLWIDTH_ASCII = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
 
 
 def mask_pii(text: str | None) -> str:
-    text = text or ""
+    text = (text or "").translate(_FULLWIDTH_ASCII)
     text = _EMAIL.sub(EMAIL_PLACEHOLDER, text)
     return _PHONE.sub(PHONE_PLACEHOLDER, text)
 

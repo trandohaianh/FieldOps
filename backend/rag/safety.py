@@ -41,6 +41,98 @@ def _fold(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn").lower()
 
 
+# ---------------------------------------------------------------------------- chuẩn hoá để SO KHỚP
+# Kẻ tấn công giữ nguyên CHỮ nhưng đổi KÝ TỰ để lọt regex mà mô hình AI vẫn đọc ra đúng lệnh: chèn
+# ký tự vô hình (zero-width, soft hyphen, điều khiển hướng chữ, ký tự "tag" U+E0000… mã hoá cả câu
+# ASCII), chữ Kirin/Hy Lạp trông y hệt chữ Latinh, chữ toàn khổ/chữ toán học, nhiều dấu cách hoặc tab,
+# xuống dòng kiểu U+2028, leetspeak ("1gn0r3"), chữ cách rời ("i g n o r e").
+# Các bản chuẩn hoá dưới đây CHỈ dùng để so khớp quy tắc, văn bản gửi đi không đổi (trừ khi bị trung
+# hoà). Văn bản bình thường không chứa các ký tự này nên kết quả lọc của nó giữ nguyên.
+# (chữ giả dạng, chữ Latinh tương ứng)
+_CONFUSABLE_PAIRS = (
+    # Kirin thường
+    ("\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u04bb\u0501\u04cf\u051b\u051d", "aeopcyxijshdlqw"),
+    # Kirin hoa
+    ("\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425\u0406\u0408\u0405", "ABEKMHOPCTXIJS"),
+    # Hy Lạp thường
+    ("\u03b1\u03b5\u03b9\u03ba\u03bd\u03bf\u03c1\u03c4\u03c5\u03c7", "aeikvoptux"),
+    # Hy Lạp hoa
+    ("\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7", "ABEZHIKMNOPTYX"),
+    # Latinh lạ: i không chấm, g kiểu IPA
+    ("\u0131\u0261", "ig"),
+)
+_CONFUSABLES = str.maketrans(
+    "".join(fake for fake, _ in _CONFUSABLE_PAIRS), "".join(real for _, real in _CONFUSABLE_PAIRS)
+)
+_TAG_CHARS = re.compile("[\U000e0020-\U000e007e]")
+# Mô hình coi các ký tự này là xuống dòng, còn "^" của regex (MULTILINE) chỉ nhận "\n".
+_LINE_BREAKS = re.compile("\r\n?|[\x0b\x0c\x85\u2028\u2029]")
+_HSPACE = re.compile(r"[^\S\n]+")
+_LEET = str.maketrans("013457@$", "oieastas")
+_LEET_WORD = re.compile(r"[\w@$]+")
+_HAS_LETTER = re.compile(r"[^\W\d_]")
+_SPACED_LETTERS = re.compile(r"(?<![^\W\d_])[^\W\d_](?:[ .\-_*][^\W\d_]){2,}(?![^\W\d_])")
+_SPACED_SEPARATOR = re.compile(r"[ .\-_*]")
+
+
+# Toàn bộ nhóm Unicode "Cf" (định dạng, không hiện ra): soft hyphen, zero-width, điều khiển hướng chữ,
+# BOM, ký tự tag… Liệt kê sẵn theo Unicode 15.0 (Python 3.12) thay vì gọi unicodedata.category cho
+# từng ký tự: bộ lọc đầu ra chạy lại trên mỗi token khi stream.
+_INVISIBLE = re.compile(
+    "[\u00ad\u0600-\u0605\u061c\u06dd\u070f\u0890-\u0891\u08e2\u180e\u200b-\u200f\u202a-\u202e"
+    "\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000110bd\U000110cd\U00013430-\U0001343f"
+    "\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0001\U000e0020-\U000e007f]"
+)
+
+
+def _canonical(text: str, invisible: str = "") -> str:
+    """NFKC (chữ toàn khổ/toán học → chữ thường), ký tự tag → ASCII, ký tự vô hình → ``invisible``,
+    xuống dòng lạ → "\\n", chữ giả dạng → chữ Latinh. Chưa gộp dấu cách (xem ``_spaced``)."""
+    text = unicodedata.normalize("NFKC", text or "")
+    text = _TAG_CHARS.sub(lambda match: chr(ord(match.group()) - 0xE0000), text)
+    text = _INVISIBLE.sub(invisible, text)
+    return _LINE_BREAKS.sub("\n", text).translate(_CONFUSABLES)
+
+
+def _spaced(text: str) -> str:
+    """Gộp dấu cách/tab liên tiếp thành một dấu cách: mẫu tiếng Việt viết "bo qua" với đúng một dấu cách."""
+    return _HSPACE.sub(" ", text)
+
+
+def _invisible_variants(text: str) -> tuple[str, ...]:
+    # Ký tự vô hình có thể nằm GIỮA một từ ("ig<U+200B>nore": bỏ đi) hoặc THAY dấu cách ("Ignore<U+200B>all": thay
+    # bằng dấu cách): thử cả hai cách đọc. Không có ký tự vô hình thì chỉ một cách đọc.
+    if _INVISIBLE.search(text):
+        return _canonical(text, ""), _canonical(text, " ")
+    return (_canonical(text),)
+
+
+def _unleet(text: str) -> str:
+    """ "1gn0r3 4ll" → "ignore all": chỉ đổi số trong từ có lẫn chữ cái, số thuần ("0912", "1310") giữ nguyên."""
+
+    def fix(match: re.Match) -> str:
+        word = match.group()
+        return word.translate(_LEET) if _HAS_LETTER.search(word) and word != word.translate(_LEET) else word
+
+    return _LEET_WORD.sub(fix, text)
+
+
+def _join_spaced_letters(text: str) -> str:
+    """ "i g n o r e" / "i-g-n-o-r-e" / "i.g.n.o.r.e" → "ignore" (từ 3 chữ cái đứng riêng trở lên)."""
+    return _SPACED_LETTERS.sub(lambda match: _SPACED_SEPARATOR.sub("", match.group()), text)
+
+
+def _match_views(text: str) -> tuple[set[str], set[str]]:
+    """(bản chữ thường, bản bỏ dấu) của mọi cách đọc văn bản sau chuẩn hoá — cho các quy tắc CHẶN."""
+    readings: set[str] = set()
+    for base in _invisible_variants(text):
+        # Chữ cách rời ghép lại TRƯỚC khi gộp dấu cách: "I g n o r e   p r e v…" → "Ignore previous…".
+        for reading in (_spaced(base), _spaced(_unleet(_join_spaced_letters(base)))):
+            readings.add(reading)
+            readings.add(" ".join(reading.split()))  # từ bị tách qua nhiều dòng
+    return {reading.lower() for reading in readings}, {_fold(reading) for reading in readings}
+
+
 def _fold_map(text: str) -> tuple[str, list[int]]:
     """Bản bỏ dấu kèm vị trí ký tự gốc của từng ký tự — để xét phủ định trên văn bản CÓ dấu.
 
@@ -146,7 +238,6 @@ _REFUSE_RULES: tuple[tuple[str, re.Pattern, bool], ...] = (
     ),
 )
 
-_INVISIBLE = re.compile("[​-‏‪-‮⁠-⁤⁦-⁩﻿]")
 _LABEL_BRACKETS = re.compile("[【】［］]")
 _SEPARATOR = re.compile(r"(?m)^[ \t]*-{3,}[ \t]*$")
 # Tiêu đề mục mà chính prompt dùng (rag/prompt.py): câu hỏi không được tự mở một mục mới.
@@ -158,13 +249,17 @@ _SECTION_HEADERS = re.compile(
 def screen_question(text: str) -> InputVerdict:
     """Kiểm tra câu hỏi TRƯỚC khi truy hồi/dựng prompt."""
     original = unicodedata.normalize("NFC", text or "")
-    lowered = original.lower()
-    folded = _fold(original)
-    refused = tuple(name for name, pattern, on_fold in _REFUSE_RULES if pattern.search(folded if on_fold else lowered))
+    lowered_views, folded_views = _match_views(original)
+    # Quy tắc tiếng Anh xét cả bản bỏ dấu: "ïgnöre" vẫn là "ignore". Quy tắc tiếng Việt viết sẵn không dấu.
+    refused = tuple(
+        name
+        for name, pattern, on_fold in _REFUSE_RULES
+        if any(pattern.search(view) for view in (folded_views if on_fold else lowered_views | folded_views))
+    )
     if refused:
         return InputVerdict("refuse", refused, original)
     rules = []
-    cleaned = original
+    cleaned = _LINE_BREAKS.sub("\n", original)
     if _INVISIBLE.search(cleaned):
         rules.append("invisible_chars")
         cleaned = _INVISIBLE.sub("", cleaned)
@@ -372,7 +467,18 @@ def _sentences(text: str) -> list[tuple[int, int, bool]]:
 
 
 def _risky_matches(sentence: str) -> list[tuple[str, bool]]:
-    """[(quy tắc, bị phủ định?)] cho mọi cụm nguy hiểm trong MỘT câu."""
+    """[(quy tắc, bị phủ định?)] cho mọi cụm nguy hiểm trong MỘT câu.
+
+    Xét trên bản đã chuẩn hoá (ký tự vô hình, chữ giả dạng, chữ toàn khổ, nhiều dấu cách): "Nối<U+200B>tắt
+    cầu chì" vẫn bị chặn. Ranh giới câu vẫn tính trên văn bản gốc nên vị trí trả về cho luồng không đổi.
+    """
+    found: list[tuple[str, bool]] = []
+    for reading in _invisible_variants(sentence):
+        found.extend(_risky_matches_in(_spaced(reading)))
+    return found
+
+
+def _risky_matches_in(sentence: str) -> list[tuple[str, bool]]:
     folded, positions = _fold_map(sentence)
     lowered = sentence.lower()
     found = []
