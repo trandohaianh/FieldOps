@@ -448,7 +448,7 @@ def update_case(
         pushed = push.enqueue_reassignment(db, case.id, previous, body.assigned_to, actor_id=user.id)
     else:
         pushed = 0
-    from field.integrations import enqueue_case_event, kick
+    from field.integrations.outbound import enqueue_case_event, kick
 
     queued = sum(enqueue_case_event(db, case, event_type) for event_type in notify)
     db.commit()
@@ -530,7 +530,7 @@ def update_case_details(
     if "address" in changed_fields:
         case.location_suggestion_json = None  # vị trí đề xuất (M13) thuộc địa chỉ cũ
     _add_event(db, case.id, user.id, "details_updated", "Sửa thông tin: " + "; ".join(changes))
-    from field.integrations import enqueue_case_event, kick
+    from field.integrations.outbound import enqueue_case_event, kick
 
     queued = enqueue_case_event(
         db,

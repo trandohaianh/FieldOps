@@ -212,7 +212,8 @@ không mất thông báo khi đối tác tạm lỗi.
 - Webhook gửi thẳng, không thử lại.
 - Webhook có chữ ký, chống lặp, và hàng đợi gửi ra (outbox) có thử lại.
 
-**Lý do chọn.** Chọn phương án thứ ba (`backend/field/integrations.py`).
+**Lý do chọn.** Chọn phương án thứ ba (package `backend/field/integrations/`: `inbound.py` cho
+chiều vào, `outbound.py` cho outbox).
 - Vào: kiểm chữ ký HMAC; trùng `event_id` thì bỏ qua (ràng buộc duy nhất
   `uq_integration_event`); sự kiện có `updated_at` cũ hơn bản đã áp dụng thì bỏ qua với kết quả
   `stale_ignored`.

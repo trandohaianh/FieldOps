@@ -159,7 +159,7 @@ def schedule_forever() -> None:
             next_daily = _next_run(datetime.now(UTC), at)
         try:  # webhook ra CRM/NMS: gửi lại các lượt đến hạn (backoff), quá số lần -> dead-letter
             from database import SessionLocal
-            from field.integrations import dispatch_due
+            from field.integrations.outbound import dispatch_due
 
             with SessionLocal() as db:
                 dispatch_due(db)

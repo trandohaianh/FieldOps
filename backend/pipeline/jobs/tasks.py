@@ -209,7 +209,7 @@ def retention(db: Session, *, keep_days: int | None = None, **_) -> tuple[int, d
     deleted = db.query(LlmUsageEvent).filter(LlmUsageEvent.created_at < cutoff).delete(synchronize_session=False)
     db.commit()
     from field.geocode import purge_expired as purge_geocode_cache
-    from field.integrations import purge_old_records
+    from field.integrations.retention import purge_old_records
     from field.photos import purge_expired_photos
     from field.push import purge_old as purge_push_outbox
 

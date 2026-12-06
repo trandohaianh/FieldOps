@@ -486,14 +486,14 @@ def apply_schedule(
                 )
             )
             applied.append(case.id)
-            from field.integrations import enqueue_case_event
+            from field.integrations.outbound import enqueue_case_event
 
             queued = enqueue_case_event(db, case, "case.scheduled")
             if queued:
                 applied_notify.append(case.id)
     db.commit()
     if applied_notify:
-        from field.integrations import kick
+        from field.integrations.outbound import kick
 
         kick()
     if pushed:

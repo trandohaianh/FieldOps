@@ -41,7 +41,7 @@ Cơ sở dữ liệu: mỗi package khai báo bảng trong `models.py`. Mọi th
 
 | Loại | Quy tắc | Ví dụ |
 |---|---|---|
-| Module/package Python | `snake_case` | `field/integrations.py` |
+| Module/package Python | `snake_case` | `field/integrations/outbound.py` |
 | Hàm, biến Python | `snake_case`; nội bộ module bắt đầu bằng `_` | `enforce_budget_async`, `_case_for_user` |
 | Lớp Python | `PascalCase`; schema API kết thúc bằng `In`/`Out`/`Create`/`Update` | `CaseOut`, `StepUpdate` |
 | Hằng số | `UPPER_SNAKE_CASE` | `MAX_UPLOAD_BYTES`, `CASE_STATUSES` |

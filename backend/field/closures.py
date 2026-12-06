@@ -73,7 +73,7 @@ def close_case(
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    from field.integrations import enqueue_case_event, kick
+    from field.integrations.outbound import enqueue_case_event, kick
     from field.photos import store_generated_image
     from field.router import _add_event, _case_for_user, _claim_client_action, _member_role
 
