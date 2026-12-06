@@ -306,7 +306,6 @@ Kiểm tra end-to-end sau vòng 3:
 - `backend/api/` và `backend/platform/`: thư mục rỗng, không được git theo dõi.
 - `backend/_uvicorn*.log`: log cục bộ, đã gitignore.
 - `prompt.format_context`: vẫn dùng khi `include_evidence=False`.
-- `deploy/production/edu` và `deploy/production/telecom`: hai dự án khác đóng gói chung.
 
 ---
 
@@ -321,7 +320,7 @@ Kiểm tra end-to-end sau vòng 3:
 | Triển khai | API và web khác site (khác tên miền gốc): đặt `AUTH_COOKIE_SAMESITE=none` (tự bật Secure) và cấu hình `CORS_ORIGINS` | TB |
 | 1 | Điều chỉnh `LLM_MAX_OUTPUT_TOKENS` / `LLM_MAX_INPUT_TOKENS` theo câu trả lời dài nhất cần hỗ trợ (khoản đặt trước tự tính theo hai giá trị này) | Thấp |
 | 2 | Nếu thêm header mới ở một biên (Caddy/nginx), thêm luôn vào `tests/test_edge_config_parity.py` | Thấp |
-| 3 | Tách RAG/embedding ra worker; tách `deploy/production` đa dự án | Thấp |
+| 3 | Tách RAG/embedding ra worker | Thấp |
 
 ---
 

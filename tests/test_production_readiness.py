@@ -307,7 +307,7 @@ def test_static_ips_never_collide_with_dynamically_assigned_ones():
             assert address in ipaddress.ip_network(ipam["subnet"]), (name, net)
             assert "ip_range" in ipam, f"{net} has pinned addresses but no ip_range for dynamic ones"
             assert address not in ipaddress.ip_network(ipam["ip_range"]), (name, net, address)
-    assert pinned >= 3
+    assert pinned >= 1, "the gateway pins its address on rag_edge (uvicorn --forwarded-allow-ips trusts it)"
     cloud = (ROOT / "deploy/cloud/docker-compose.yml").read_text(encoding="utf-8")
     assert "ipv4_address" not in cloud, "the shared edge network has no fixed subnet; do not pin addresses"
 

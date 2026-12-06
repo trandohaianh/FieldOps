@@ -4,12 +4,10 @@ This does not trust a CA in your OS/browser, register DNS, contact ACME or start
 """
 from __future__ import annotations
 import argparse
-import base64
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import os
 import secrets
-import uuid
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -64,44 +62,19 @@ def bootstrap(root):
     (root/"tls").mkdir(mode=0o700)
     cert_bytes=lambda c:c.public_bytes(serialization.Encoding.PEM)
     webkey,webca=make_ca("AI Systems Local Development CA")
-    leafkey,leafcert=leaf(webkey,webca,"AI Systems Local Gateway",
-        ["rag.localhost","api-rag.localhost","telecom.localhost","edu.localhost"])
+    leafkey,leafcert=leaf(webkey,webca,"AI Systems Local Gateway",["rag.localhost","api-rag.localhost"])
     write_new(root/"tls/local-ca.crt",cert_bytes(webca))
     write_new(root/"tls/local-ca.key",key_bytes(webkey),0o600)
     write_new(root/"tls/fullchain.pem",cert_bytes(leafcert)+cert_bytes(webca))
     write_new(root/"tls/privkey.pem",key_bytes(leafkey),0o600)
-    cakey,cacert=make_ca("AI Systems Kafka Private CA")
-    write_new(root/"secrets/kafka_ca",cert_bytes(cacert))
-    write_new(root/"secrets/kafka_ca_key",key_bytes(cakey),0o600)
-    for name,cn,dns,server in [("broker","kafka-broker",["kafka"],True),
-                              ("admin","kafka-admin",[],False),
-                              ("client","telecom-analytics",[],False)]:
-        key,cert=leaf(cakey,cacert,cn,dns,server=server,client=True)
-        write_new(root/("secrets/kafka_"+name+"_key"),key_bytes(key))
-        write_new(root/("secrets/kafka_"+name+"_cert"),cert_bytes(cert))
-        write_new(root/("secrets/kafka_"+name+"_keystore"),key_bytes(key)+cert_bytes(cert))
-    passwords={name:secrets.token_hex(32) for name in ["policy","analytics","rag","edu","postgres_admin","rag_db"]}
+    passwords={name:secrets.token_hex(32) for name in ["rag","postgres_admin","rag_db"]}
     for name,value in passwords.items():
         write_new(root/("secrets/"+name+"_password"),value)
-    for name,host,db in [("policy","redis-policy",0),("analytics","redis-analytics",0),
-                         ("rag","redis-rag",0),("edu","redis-edu",0)]:
-        write_new(root/("secrets/"+name+"_redis_url"),f"redis://app:{passwords[name]}@{host}:6379/{db}")
-    write_new(root/"secrets/edu_broker_url",f"redis://app:{passwords['edu']}@redis-edu:6379/1")
+    write_new(root/"secrets/rag_redis_url",f"redis://app:{passwords['rag']}@redis-rag:6379/0")
     write_new(root/"secrets/rag_database_url",f"postgresql+psycopg2://rag_app:{passwords['rag_db']}@postgres-rag:5432/rag")
-    for name in ("rag_signing_key","edu_signing_key","telecom_api_key"):
-        write_new(root/("secrets/"+name),secrets.token_hex(48))
+    write_new(root/"secrets/rag_signing_key",secrets.token_hex(48))
     # Optional provider keys stay disabled until explicitly configured by the operator.
-    props=("security.protocol=SSL\nssl.truststore.type=PEM\nssl.truststore.location=/run/secrets/kafka_ca\n"
-           "ssl.keystore.type=PEM\nssl.keystore.location=/run/secrets/kafka_admin_keystore\n"
-           "ssl.endpoint.identification.algorithm=https\n")
-    write_new(root/"secrets/kafka_admin_properties",props)
-    import json
-    write_new(root/"secrets/kafka_client_json",json.dumps({"security.protocol":"SSL",
-        "ssl.ca.location":"/run/secrets/kafka_ca", "ssl.certificate.location":"/run/secrets/kafka_client_cert",
-        "ssl.key.location":"/run/secrets/kafka_client_key", "ssl.endpoint.identification.algorithm":"https"}))
-    env=(root/".env.example").read_text(encoding="utf-8")
-    env += "\nKAFKA_CLUSTER_ID="+base64.urlsafe_b64encode(uuid.uuid4().bytes).decode().rstrip("=")+"\n"
-    write_new(root/".env",env,0o600)
+    write_new(root/".env",(root/".env.example").read_text(encoding="utf-8"),0o600)
     print("Generated local TLS and file secrets. No credentials printed. CA trust is a separate operator action.")
 
 
