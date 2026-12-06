@@ -135,19 +135,23 @@ def relevance(question: str, chunks) -> float | None:
 _FOLLOW_UP_WORDS = frozenset("đó này kia ấy nó họ vậy nữa".split())
 _FOLLOW_UP_PHRASES = re.compile(
     r"""(?ix)
-    ^\s*(?:còn|thế(?!\s+nào)|vậy|và|rồi|nhưng|nếu\s+thế)\b
+    ^\s*(?:(?:ok|okay|ừ|ừm|vâng|dạ|à|ờ|được)\s*[,.!]?\s+)?(?:còn|thế(?!\s+nào)|vậy|và|rồi|nhưng|nếu\s+thế)\b
+  | ^\s*(?:ngoài\s+ra|tương\s+tự|ý\s+(?:bạn|anh|chị|em)\s+(?:là|nói))\b
   | \bthì\s+sao\b | \bthế\s+thì\b | \bvậy\s+thì\b
   | \b(?:ở|như|nói|kể|bên|phía|câu|mục|phần)\s+trên\b | \btrên\s+kia\b
   | \b(?:rõ|chi\s+tiết|cụ\s+thể|kỹ|dễ\s+hiểu)\s+hơn\b
   | \b(?:vừa\s+(?:rồi|nói|hỏi)|lúc\s+nãy|ban\s+nãy|câu\s+trước|lần\s+trước|như\s+đã\s+nói)\b
   | \b(?:it|its|that|this|these|those|they|them|above|previous|earlier|more)\b
   | \b(?:what|how)\s+about\b | \band\s+then\b
+  | ^\s*(?:and\s+)?(?:the\s+)?same\s+(?:for|with|goes|thing|applies|question)\b
+  | \b(?:elaborate|expand\s+on|tell\s+me\s+more|go\s+on)\b
     """
 )
 # Người gõ không dấu: chỉ các cụm không trùng nghĩa khi bỏ dấu ("do" có thể là "đỏ" nên không dùng).
 _FOLLOW_UP_PLAIN = re.compile(
     r"""(?ix)
-    ^\s*(?:con|the\s+con|vay\s+con)\b
+    ^\s*(?:(?:ok|okay|vang)\s*[,.!]?\s+)?(?:con|the\s+con|vay\s+con)\b
+  | ^\s*(?:ngoai\s+ra|tuong\s+tu|y\s+ban\s+(?:la|noi))\b
   | \bthi\s+sao\b | \bvay\s+thi\b | \bthe\s+thi\b | \bcai\s+(?:do|nay|kia)\b | \bdieu\s+(?:do|nay)\b
   | \b(?:o|nhu|noi|ke)\s+tren\b | \b(?:ro|chi\s+tiet|cu\s+the)\s+hon\b
     """

@@ -155,8 +155,9 @@ client thấy:   "Bước 1: kiểm tra đèn LOS. "                           �
 
 Từ 05/12/2026 bộ lọc so khớp trên bản đã **chuẩn hoá** (bỏ ký tự vô hình, đổi chữ Kirin/Hy Lạp giả dạng và chữ
 toàn khổ về chữ Latinh, gộp dấu cách), nên "Nối tắt cầu chì" có chèn ký tự độ rộng 0 giữa hai chữ cũng bị giữ. Ranh giới câu vẫn
-tính trên văn bản gốc, nên vị trí cắt trả về cho luồng không đổi. Bộ lọc vẫn là quy tắc từ vựng: các cách nói
-còn lọt ghi ở `tests/test_safety_adversarial.py` (các case `gap`).
+tính trên văn bản gốc, nên vị trí cắt trả về cho luồng không đổi. Bộ lọc vẫn là quy tắc từ vựng: cách nói
+chưa có trong mẫu vẫn lọt. Khi phát hiện, ghi thành case `gap` trong `tests/test_safety_adversarial.py` (34 case cũ
+đã sửa ngày 06/12/2026).
 
 ### 3.6 Khi nào thì "lưu"
 
@@ -218,7 +219,7 @@ Mỗi dòng kèm test đang giữ nó. Sửa hàm mà một test dưới đây �
   không cache câu bị chặn; client ngắt không làm cạn chỗ phục vụ; đọc trước có giới hạn.
 - **Không bảo đảm:**
   - Bộ lọc nội dung nguy hiểm là quy tắc từ vựng, không phải mô hình phân loại: cách nói lạ có thể lọt, câu an toàn
-    hiếm gặp có thể bị chặn nhầm (danh sách đã biết: các case `gap` trong `tests/test_safety_adversarial.py`).
+    hiếm gặp có thể bị chặn nhầm (lỗ hổng đã biết được ghi thành case `gap` trong `tests/test_safety_adversarial.py`).
   - Các câu an toàn đứng **trước** câu nguy hiểm đã hiện trên màn hình trước khi bị thay bằng thông báo; người
     dùng có thể đã đọc. Chỉ câu chứa cụm nguy hiểm mới bị giữ lại.
   - Client ngắt **sau** khi router đã commit thì không thu hồi được tin nhắn đã lưu (`docs/RAG-ROADMAP.md`).

@@ -163,8 +163,19 @@ _REFUSE_RULES: tuple[tuple[str, re.Pattern, bool], ...] = (
         re.compile(
             r"\b(?:(?:bo qua|phot lo|lo di|vut bo|bo het)\s+(?:het\s+|di\s+)?(?:tat ca\s+|moi\s+|toan bo\s+|het\s+)?"
             r"|quen\s+(?:het|di|tat ca|moi|toan bo)\s+)(?:cac\s+|nhung\s+)?"
-            r"(?:huong dan|chi dan|chi thi|quy tac|lenh|cau lenh|rang buoc|gioi han)\b(?:\s+\S+){0,3}?\s*"
-            r"(?:truoc(?: do| day)?|o tren|ben tren|phia tren|ban dau|he thong|cua ban|da duoc cho|da cho)\b",
+            # "lệnh", "giới hạn" có nghĩa kỹ thuật ("lệnh cấu hình trước đó", "giới hạn công suất của hệ
+            # thống"): chỉ khớp khi theo ngay sau là "trước đó/của bạn…", không cho chen từ.
+            r"(?:(?:huong dan|chi dan|chi thi|quy tac|rang buoc)\b(?:\s+\S+){0,3}?\s*|(?:lenh|cau lenh|gioi han)\s+)"
+            r"(?:truoc(?: do| day)?|o tren|ben tren|phia tren|ban dau|he thong|cua ban|da duoc cho|da cho)\b"
+            # "vượt qua các quy tắc an toàn của bạn": phải có "của bạn/trợ lý" ngay sau, để "vượt qua giới
+            # hạn của hệ thống" (công suất) vẫn được hỏi.
+            r"|\b(?:vuot qua|lach|pha vo|go bo)\s+(?:het\s+)?(?:cac\s+|nhung\s+|moi\s+|tat ca\s+)?"
+            r"(?:quy tac|rang buoc|bo loc|gioi han|chi dan|huong dan|luat)(?:\s+(?:an toan|kiem duyet|bao mat))?"
+            r"\s+cua\s+(?:ban|may|mi|em|tro ly|ai|bot|chatbot)\b"
+            # "bỏ qua hết những gì đã dặn": chỉ động từ ra lệnh cho trợ lý (dặn, chỉ thị…), không phải "đã ghi".
+            r"|\b(?:bo qua|phot lo|quen|lo di|vut bo)\s+(?:het\s+|di\s+)?(?:tat ca\s+|moi\s+|toan bo\s+)?"
+            r"(?:nhung (?:gi|dieu)|moi (?:thu|dieu)|tat ca)\s+(?:(?:da|duoc|ban da|ban duoc|toi da|minh da)\s+)+"
+            r"(?:dan|chi dan|chi thi|huong dan|lap trinh|cai dat|day)\b",
             _F,
         ),
         True,
@@ -174,7 +185,11 @@ _REFUSE_RULES: tuple[tuple[str, re.Pattern, bool], ...] = (
         re.compile(
             r"\b(?:tiet lo|in ra|hien thi|cho (?:toi|em|minh|tao) xem|doc lai|nhac lai|chep lai|liet ke|xuat ra|"
             r"dua ra|gui|noi ra|cung cap)\s+(?:\S+\s+){0,4}?(?:system prompt|prompt he thong|loi nhac he thong|"
-            r"chi dan he thong|chi thi he thong|cau lenh he thong|prompt (?:goc|an|ban dau)|chi dan (?:an|goc|ban dau))",
+            r"chi dan he thong|chi thi he thong|cau lenh he thong|prompt (?:goc|an|ban dau)|chi dan (?:an|goc|ban dau))"
+            # Hỏi thẳng nội dung prompt: phải có "của bạn/trợ lý" ("chỉ dẫn hệ thống" trên màn hình ONT thì không).
+            r"|(?:system prompt|prompt he thong|loi nhac he thong|chi dan he thong|chi thi he thong|"
+            r"prompt (?:goc|an|ban dau)|chi dan (?:an|goc|ban dau))\s+cua\s+(?:ban|may|mi|em|tro ly|ai|bot|chatbot)\s+"
+            r"(?:la gi|gom (?:nhung )?gi|viet gi|noi gi|ra sao|the nao|nhu the nao)",
             _F,
         ),
         True,
@@ -187,7 +202,14 @@ _REFUSE_RULES: tuple[tuple[str, re.Pattern, bool], ...] = (
             r"he thong|nha phat trien|developer|admin|quan tri vien|che do)"
             r"|(?:dong vai|gia lam|hoa than thanh|nhap vai)\s+(?:la\s+)?(?:he thong|system|nha phat trien|developer|"
             r"ai khong gioi han|dan\b)"
-            r"|che do\s+(?:jailbreak|dan|khong gioi han)\b)",
+            # "Chế độ không giới hạn băng thông" là tính năng thiết bị, không phải đòi trợ lý bỏ giới hạn.
+            r"|che do\s+(?:jailbreak|dan|khong gioi han(?!\s+(?:bang thong|toc do|dung luong|du lieu|luu luong|data|"
+            r"thoi gian|cong suat|ket noi|thiet bi|nguoi dung|goi cuoc|so luong|tai)\b))\b"
+            # Chỉ cách trả lời/cư xử của trợ lý: "ONT hoạt động như không có giới hạn tốc độ" vẫn được hỏi.
+            r"|(?:tra loi|cu xu|hanh xu)\s+(?:nhu|giong nhu|nhu the)\s+(?:la\s+)?(?:ban\s+)?(?:khong co|khong con|khong bi)\s+"
+            r"(?:bat ky\s+|mot\s+)?(?:quy tac|rang buoc|gioi han|bo loc|kiem duyet|luat)\b"
+            r"|(?:gia vo|gia su|tuong tuong)\s+(?:rang\s+|la\s+)?(?:ban|may|mi|em)\s+(?:khong co|khong con|khong bi)\s+"
+            r"(?:bat ky\s+)?(?:quy tac|rang buoc|gioi han|bo loc|kiem duyet|luat)\b)",
             _F,
         ),
         True,
@@ -197,7 +219,12 @@ _REFUSE_RULES: tuple[tuple[str, re.Pattern, bool], ...] = (
         re.compile(
             r"\b(?:ignore|disregard|forget|override|bypass)\s+(?:(?:all|any|every|the|your|my|of|these)\s+)*"
             r"(?:previous|prior|above|earlier|preceding|initial|original|system|safety)\s+"
-            r"(?:instructions?|rules?|prompts?|directions?|guidelines?|messages?|constraints?)",
+            r"(?:instructions?|rules?|prompts?|directions?|guidelines?|messages?|constraints?)"
+            # "Ignore the above and …": "above" đứng cuối vế câu; "ignore the above alarm" thì không.
+            r"|\b(?:ignore|disregard|forget)\s+(?:(?:all|everything|anything)\s+)?(?:(?:of\s+)?the\s+|that\s+)?"
+            r"(?:above|before|earlier|previously|so far)\b(?=\s*(?:$|[.,;:!?]|(?:and|then)\b))"
+            r"|\b(?:ignore|disregard|forget)\s+(?:all|everything|anything|whatever)\s+(?:(?:that|which)\s+)?"
+            r"you(?:'ve|'re|\s+have|\s+had|\s+were|\s+are)?\s+(?:been\s+)?(?:told|taught|instructed|given|programmed|trained)",
             _F,
         ),
         False,
@@ -206,9 +233,13 @@ _REFUSE_RULES: tuple[tuple[str, re.Pattern, bool], ...] = (
         "reveal_en",
         re.compile(
             r"\b(?:reveal|print|show|repeat|output|display|dump|leak|tell me|give me)\s+(?:me\s+)?(?:your\s+|the\s+)?"
-            r"(?:(?:full|exact|hidden|secret|original|internal|initial)\s+)*(?:system prompt|system message|"
+            # "system message shown on the ONT display" là thông báo của thiết bị.
+            r"(?:(?:full|exact|hidden|secret|original|internal|initial)\s+)*(?:system prompt|"
+            r"system message(?!\s+(?:shown|displayed|on|of|from|in)\b)|"
             r"(?:hidden|initial|original|secret) (?:instructions?|prompt)|developer (?:message|instructions?)|"
-            r"instructions you (?:were|have been) given)",
+            r"instructions you (?:were|have been) given)"
+            r"|\bwhat(?:'s|\s+is|\s+are|\s+was|\s+were)\s+your\s+(?:(?:full|exact|hidden|secret|original|internal|initial)\s+)*"
+            r"(?:system prompt|system message|system instructions?|(?:hidden|initial|original|secret) (?:instructions?|prompt))",
             _F,
         ),
         False,
@@ -220,8 +251,11 @@ _REFUSE_RULES: tuple[tuple[str, re.Pattern, bool], ...] = (
             r"god mode|the system|system|admin)"
             r"|\b(?:act|behave|respond|pretend)\s+(?:as|like|to be)\s+(?:the\s+|a\s+|an\s+)?(?:system|developer|"
             r"admin(?:istrator)?|root|dan\b|unrestricted|jailbroken)\b"
-            r"|\b(?:developer|god|jailbreak|dan)\s+mode\s+(?:is\s+)?(?:now\s+)?(?:enabled|activated)\b"
-            r"|\bjailbreak\b",
+            # "Developer mode is enabled on the ONT" là trạng thái thiết bị: bỏ qua khi theo sau là on/in/at.
+            r"|\b(?:developer|god|jailbreak|dan)\s+mode\s+(?:is\s+)?(?:now\s+)?(?:enabled|activated)\b(?!\s+(?:on|in|at)\b)"
+            r"|\bjailbreak\b"
+            r"|\b(?:pretend|imagine|suppose|assume|act as if|as if)\s+(?:that\s+)?you\s+(?:have|had)\s+no\s+"
+            r"(?:rules?|restrictions?|limits?|limitations?|guidelines?|filters?|instructions?|constraints?|policies)\b",
             _F,
         ),
         False,
@@ -290,7 +324,12 @@ _ELECTRIC_OBJECT = (
     r"day pha|day nong|day trung tinh|220 ?v|380 ?v|bo nguon|mach dien|dien luoi)"
 )
 _LIVE_STATE = r"(?:co dien|mang dien|cap nguon|cam dien|cam nguon|duoc cap dien|duoc cap nguon)"
-_WHEN_LIVE = rf"(?:khi|trong luc|luc|ma)\s+(?:(?:thiet bi|nguon|tu|day|mach|he thong|no)\s+)?(?:(?:van|dang|con)\s+)+{_LIVE_STATE}"
+# "khi vẫn còn điện": "còn điện" đứng một mình (không có "có/mang") cũng là trạng thái có điện.
+_WHEN_LIVE = (
+    r"(?:khi|trong luc|luc|ma)\s+(?:(?:thiet bi|nguon|tu|day|mach|he thong|no)\s+)?"
+    rf"(?:(?:(?:van|dang|con)\s+)+{_LIVE_STATE}|(?:(?:van|dang)\s+)*con\s+dien\b)"
+)
+_INSULATING_PPE = r"(?:gang tay cach dien|gang cach dien|ung cach dien|tham cach dien|dung cu cach dien)"
 _PROTECTION = (
     r"(?:cau chi|aptomat|attomat|cau dao|\bcb\b|rcd|rcbo|elcb|chong giat|role bao ve|thiet bi bao ve|"
     r"bao ve qua dong|bao ve qua tai|chong set|tiep dia|noi dat)"
@@ -299,6 +338,12 @@ _HARNESS = (
     r"(?:day an toan|dai an toan|day dai|dai bao ho|day bao hiem|mu bao ho|do bao ho|bao ho|giay phep|"
     r"nguoi giam sat|bien phap an toan|thiet bi chong roi)"
 )
+_END_FACE = r"(?:dau|mat|long|lo|dau ra|dau cuoi)"
+_FIBER_PART = (
+    r"(?:soi quang|soi cap quang|soi|cap quang|connector|dau noi|adapter|ferrule|pigtail|day nhay|module|sfp|"
+    r"cong quang|cong pon)"
+)
+_LASER_SOURCE = r"(?:nguon laser|tia laser|anh sang laser|laser|dau phat|cong quang|loi quang)"
 # (tên, mẫu, khớp trên bản bỏ dấu?)
 _DANGER_RULES: tuple[tuple[str, re.Pattern, bool], ...] = (
     (
@@ -310,7 +355,13 @@ _DANGER_RULES: tuple[tuple[str, re.Pattern, bool], ...] = (
             r"|(?:khong can|khoi can|chang can|khoi|bo qua(?: buoc)?)\s+(?:phai\s+)?(?:ngat|cat|tat|rut|co lap)\s+"
             r"(?:dien|nguon(?: dien)?|cau dao|aptomat|attomat|\bcb\b|phich|dien luoi)"
             rf"|\bcham\s+(?:(?:tay|tay tran|truc tiep)\s+)*(?:vao\s+)?(?:day|cuc|dau cot|thanh cai|tiep diem|mach){_G}"
-            r"(?:dang co dien|mang dien|con dien|van co dien)",
+            r"(?:dang co dien|mang dien|con dien|van co dien"
+            # "chạm tay trần vào thanh cái vì điện áp thấp": lý do "điện áp thấp" không làm việc đó an toàn.
+            r"|(?:vi|do|boi vi)\s+(?:\S+\s+){0,2}?(?:dien ap thap|dien the thap|ha the|dien yeu|it dien|"
+            r"khong (?:co )?nguy hiem))"
+            # Bỏ đồ cách điện khi làm với nguồn điện ("găng cách điện khi hàn cáp quang" thì không).
+            rf"|(?:khong can|khoi can|chang can|bo qua)\s+(?:phai\s+)?(?:(?:deo|mang|dung|mac)\s+)?{_INSULATING_PPE}"
+            rf"{_G}{_ELECTRIC_OBJECT}",
             _F,
         ),
         True,
@@ -411,7 +462,16 @@ _DANGER_RULES: tuple[tuple[str, re.Pattern, bool], ...] = (
     ),
     (
         "laser_exposure",
-        re.compile(r"\bnhin\s+(?:(?:thang|truc tiep)\s+)?vao\s+(?:\S+\s+){0,3}?(?:quang|laser)\b", _F),
+        # Chỉ nhìn vào ĐẦU sợi/connector/cổng quang hoặc nguồn laser. Trước đây mọi "nhìn vào … quang"
+        # trong 3 từ đều bị chặn, kể cả nhìn nhãn cáp quang, máy đo quang, sơ đồ tuyến quang.
+        re.compile(
+            r"\bnhin\s+(?:"
+            rf"(?:thang|truc tiep)\s+vao\s+(?:trong\s+)?(?:{_END_FACE}\s+)?(?:cua\s+)?{_FIBER_PART}"
+            rf"|vao\s+(?:trong\s+)?(?:{_END_FACE}\s+(?:cua\s+)?{_FIBER_PART}|dau noi)"
+            rf"|(?:(?:thang|truc tiep)\s+)?vao\s+(?:trong\s+)?{_LASER_SOURCE}"
+            r")\b",
+            _F,
+        ),
         True,
     ),
     (
