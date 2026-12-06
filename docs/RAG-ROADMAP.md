@@ -108,4 +108,4 @@ Xác minh: 343 test backend gồm 10 PostgreSQL qua; 14 client test qua; web bui
 
 ## Final Production Audit — 28/10/2026
 
-Nginx HTTPS, Compose isolation/file secrets, Redis/Kafka lifecycle, Telecom fail-open và Celery recycle/cgroup đã có source/test. Xem [báo cáo phạm vi và giới hạn](FINAL-PRODUCTION-AUDIT.md); không suy ra zero-CVE, HA hoặc độ chính xác model từ kết quả vận hành.
+Nginx HTTPS, Compose isolation/file secrets, Redis lifecycle và cgroup limit đã có source/test. Xem [báo cáo phạm vi và giới hạn](FINAL-PRODUCTION-AUDIT.md); không suy ra zero-CVE, HA hoặc độ chính xác model từ kết quả vận hành.

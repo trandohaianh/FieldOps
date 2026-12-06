@@ -1,9 +1,7 @@
-# Bộ triển khai ba hệ thống — audit 28/10/2026
+# Bộ triển khai production FieldOps — audit 28/10/2026
 
-Nguồn đã đối chiếu: RAG `D:/self`; Telecom `D:/Du_An_1_Telecom_AI_Full/v2/ram_online`;
-Edu FastAPI/Celery `D:/KLTN/edudss-final-candidate-v2/engine`. Bản Streamlit tại
-`D:/KLTN/code/app` là một nhánh khác, không bị sửa nhầm. Thư mục `edu/` và
-`telecom/` chứa source snapshot đã sửa, đối chiếu hash bằng `source-manifest.json`.
+Stack gồm gateway Nginx, web Next.js (`rag-frontend`), API FastAPI (`rag-backend`), bộ lập
+lịch (`rag-pipeline`), PostgreSQL (`postgres-rag`) và Redis cache (`redis-rag`).
 
 Đây là bộ đóng gói **single-host**, chưa phải cluster HA. Các image đã build thật;
 chi tiết kiểm chứng cuối cùng nằm trong `docs/FINAL-PRODUCTION-AUDIT.md`.
@@ -36,19 +34,17 @@ py -3.12 -m venv .ops-runtime/.venv
 .ops-runtime/.venv/Scripts/python.exe deploy/production/bootstrap_local.py
 ```
 
-Bootstrap tạo secrets ngẫu nhiên, CA local, leaf certificate có SAN cho bốn hostname
-và Kafka private CA/mTLS. Không ghi đè nếu đã có `.env`, `secrets` hoặc `tls`, không
-in mật khẩu, không đăng ký DNS và không tự tin cậy CA trong OS. Trên workspace đã
-chạy bootstrap trong audit, dùng bộ đã tạo thay vì chạy lại để tránh xoay khóa.
+Bootstrap tạo secrets ngẫu nhiên, CA local và leaf certificate có SAN cho hai hostname.
+Không ghi đè nếu đã có `.env`, `secrets` hoặc `tls`, không in mật khẩu, không đăng ký
+DNS và không tự tin cậy CA trong OS. Trên workspace đã chạy bootstrap trong audit, dùng
+bộ đã tạo thay vì chạy lại để tránh xoay khóa.
 
-Bốn URL local:
+Hai URL local:
 
 - `https://rag.localhost`: web RAG.
 - `https://api-rag.localhost`: REST/SSE RAG.
-- `https://telecom.localhost/v1/check-call`: API policy cuộc gọi, cần X-API-Key.
-- `https://edu.localhost`: REST Edu; `/health`, `/ready`, các route `/v1` có JWT/role/enrollment.
 
-Nếu DNS resolver không hỗ trợ `*.localhost`, thêm bốn hostname vào hosts của máy
+Nếu DNS resolver không hỗ trợ `*.localhost`, thêm hai hostname vào hosts của máy
 client trỏ `127.0.0.1` (hoặc IP máy Docker nếu truy cập từ thiết bị khác; cert vẫn phải
 khớp hostname). Trình duyệt chỉ hết cảnh báo sau khi máy client tin CA local.
 
@@ -59,8 +55,8 @@ certutil -dump deploy/production/tls/local-ca.crt
 certutil -user -addstore Root deploy/production/tls/local-ca.crt
 ```
 
-Không import private key CA vào trình duyệt. Gateway không mount khóa CA local,
-khóa Kafka CA hoặc ACME account: chỉ nhận leaf certificate/key cần để phục vụ TLS.
+Không import private key CA vào trình duyệt. Gateway không mount khóa CA local hoặc
+ACME account: chỉ nhận leaf certificate/key cần để phục vụ TLS.
 Secrets file của Compose là bind files, không phải kho secrets mã hóa. Linux dùng
 thư mục host 0700; Windows cần ACL thư mục riêng phù hợp. Không commit, email hay
 đưa `secrets/`, `tls/` và `.env` vào artifact. Giữ private CA keys ngoài container.
@@ -81,13 +77,12 @@ Nginx như `$host`, `$uri`, `$remote_addr` được giữ nguyên.
 
 Named volumes mới chứa dữ liệu production; **không tự nhập dữ liệu SQLite/uploads
 cũ của repo**. Lập kế hoạch migrate/backup riêng trước cutover. RAG dùng PostgreSQL
-role `rag_app` không phải superuser; Chroma/uploads nằm trên `rag_data`. Edu lưu job,
-model artifacts/cache trên Redis AOF; policy, analytics, RAG cache và Celery/Edu
-state dùng Redis instance/volume riêng. Kafka log nằm trên volume riêng.
+role `rag_app` không phải superuser; Chroma/uploads nằm trên `rag_data`. Redis cache
+dùng instance và volume riêng (`redis_rag_data`, AOF).
 
-IPAM mặc định `172.30.10/11/12.0/24`; đổi subnet phải đổi IP Nginx tương ứng và
+IPAM mặc định `172.30.10.0/24`; đổi subnet phải đổi IP Nginx tương ứng và
 `--forwarded-allow-ips`. Không dùng `*`. RAG có egress network riêng để gọi dịch vụ
-ngoài; internal network không có egress. Gateway không nối mạng database/broker.
+ngoài; internal network không có egress. Gateway không nối mạng database.
 
 ## Cấu hình model/provider trước khi dùng AI thật
 
@@ -104,73 +99,26 @@ không đặt literal key trong YAML hoặc argv. Sau đó:
 docker compose --env-file deploy/production/.env -f deploy/production/docker-compose.yml -f deploy/production/docker-compose.gemini.yml up -d --build
 ```
 
-Đối với Edu, cấu hình provider URL/model/API key tương ứng bằng một override file
-secrets theo cùng cơ chế `*_FILE`, giữ DEMO=0. Đăng nhập/quyền của engine dùng JWT
-issuer tin cậy; không đưa signing key ra browser. Audit không gọi paid model API.
+## Vòng đời tài nguyên
 
-## Telecom: unknown không phải một kết quả policy đã biết
-
-`OnlineGate` gốc giữ contract bool hoặc `OnlineUnavailable`. Adapter `FailOpenGate`
-bọc lookup bằng circuit breaker và xuất kết quả có kiểu. Redis lỗi/deadline/circuit
-mở trả `allowed=true`, `policy_status=unavailable`, `display_status=hidden`. Không
-bịa một kết quả "policy đã cho phép". Auth sai vẫn 401, không fail-open.
-
-OPEN trả từ RAM không ping Redis; HALF_OPEN chỉ một probe; permit có epoch để late
-success không đóng nhầm circuit mới. Dùng đồng hồ monotonic; propagate cancellation.
-Giới hạn in-flight, Redis socket timeout/retry=0 và budget 5ms nằm ở lookup core.
-Đây không phải chứng nhận latency HTTP/SIP end-to-end hoặc hard real-time guarantee.
-Caller telecom còn cần chính sách transport-timeout khi cả API/gateway không truy cập được.
-
-Policy không tự được khởi tạo rỗng sau mất dữ liệu. Provision/restore bằng thao tác
-admin có kiểm chứng; không thêm API public cho việc này. Consumer không bật
-`--activate-demo-blocks`. Demo threshold không được dùng để tự chặn cuộc gọi thật.
-
-`core.make_client` là single-shard Redis client; bộ Compose không dựng Redis Cluster.
-Lua keys có hash tag và wrapper không phụ thuộc topology, nhưng chưa xác minh
-Redis Cluster failover/cross-node routing trên môi trường này.
-
-## Celery và lifecycle
-
-CPU worker dùng prefork/concurrency=1, max-tasks-per-child=50, memory recycle=786432
-KiB; LLM worker concurrency=2, memory recycle=524288 KiB. Mỗi container có cgroup
-limit 2GiB, prefetch=1 và giới hạn BLAS/OpenMP threads. Đây là giá trị khởi điểm để
-benchmark theo working set của bạn.
-
-Memory recycle xảy ra sau task, không chặn peak của một task đang chạy. Cgroup mới
-là hard container limit; OOM có thể kill process. CPU task hiện có soft/hard limits
-850/900 giây; grace period tương ứng. Retry/acks_late dựa trên idempotency đã có.
-
-Redis client/pool có owner rõ: client inject từ ngoài không tự bị đóng; resource tự
-tạo được đóng ở lifespan/task-finally và prefork/recycle signals. Confluent
-poll/commit/close chạy tuần tự một thread; SIGTERM đi qua cleanup; offset chỉ commit
-sau xử lý thành công. Message lỗi dừng consumer, không tiếp tục commit vượt lỗi.
-Producer Spark hiện có finally-close; pipeline Kafka không nằm trên call hot path.
+Redis cache của RAG dùng pool hữu hạn có owner rõ: khởi tạo có khóa, ping lỗi thì đóng
+cả client lẫn pool và chờ một khoảng trước khi thử lại, API tắt thì đóng trong lifespan.
+Mỗi dịch vụ chạy lâu có giới hạn cgroup (`mem_limit`); vượt giới hạn thì OOM có thể
+kill process.
 
 Không thể chạy Python finally khi SIGKILL, OOM kill hoặc mất điện. Khi đó OS thu hồi
-socket; correctness dựa trên persistent state, offset và idempotency, không dựa vào
+socket; correctness dựa trên dữ liệu đã lưu bền vững và idempotency, không dựa vào
 promise "close luôn chạy kể cả crash".
-
-## Kafka security và giới hạn single-host
-
-Broker dùng mTLS, hostname verification và ACL deny-by-default. Principal dùng DN
-thực `User:CN=telecom-analytics`, chỉ READ/DESCRIBE topic và READ group được cấp.
-Client không có certificate bị từ chối. Controller PLAINTEXT chỉ bind 127.0.0.1
-trong cùng container; ANONYMOUS là superuser để controller loopback hoạt động,
-không được đổi controller listener thành 0.0.0.0 hoặc nới client-auth của broker.
-
-Một node, replication factor=1 không có HA. Production cần HA phải thiết kế quorum,
-replication/min ISR, backup/restore và failover riêng. Tách network không thay mTLS/ACL.
-Poison message/DLQ và retention/capacity cần chốt theo yêu cầu vận hành, không tự skip lỗi.
 
 ## Khi có tên miền public: Let's Encrypt
 
-Đổi bốn domain trong `.env`, trỏ DNS về máy public, mở firewall chỉ 80/443 cho stack.
+Đổi hai domain trong `.env`, trỏ DNS về máy public, mở firewall chỉ 80/443 cho stack.
 Chạy Nginx bằng local certificate ban đầu để phục vụ ACME HTTP challenge; path
 `/.well-known/acme-challenge/` trên port 80 là ngoại lệ redirect. Luồng này dùng DNS
 hostname public, không xin chứng chỉ cho `.localhost`.
 
 ```sh
-docker compose --env-file deploy/production/.env -f deploy/production/docker-compose.yml --profile certificates run --rm certbot certonly --webroot -w /var/www/acme --cert-name ai-systems --email YOUR_EMAIL --agree-tos --non-interactive -d RAG_DOMAIN -d RAG_API_DOMAIN -d TELECOM_DOMAIN -d EDU_DOMAIN --deploy-hook 'python /opt/export-certificates.py'
+docker compose --env-file deploy/production/.env -f deploy/production/docker-compose.yml --profile certificates run --rm certbot certonly --webroot -w /var/www/acme --cert-name ai-systems --email YOUR_EMAIL --agree-tos --non-interactive -d RAG_DOMAIN -d RAG_API_DOMAIN --deploy-hook 'python /opt/export-certificates.py'
 ```
 
 Thay các placeholder bằng domain/email thật. Sau khi cấp thành công, đổi:
@@ -196,7 +144,8 @@ kho audit bất biến; log tập trung/backup cần chính sách riêng.
 ```
 
 Smoke test dùng project UUID riêng, volumes riêng, loopback 18080/18443, dữ liệu tổng
-hợp và upstream SSE fixture được ghi rõ. Nó kiểm tra actual API health, TLS/redirect,
-SNI/Host, Redis outage/recovery, Kafka mTLS tới Lua sink, prefork worker, streaming,
-gzip và DNS recreate. Không gọi Gemini/Cohere/LLM. Finally dọn đúng project/volumes
-test, không dùng `docker system prune` hoặc xóa dữ liệu production.
+hợp và upstream SSE fixture được ghi rõ. Nó kiểm tra actual API/web health, TLS/redirect,
+SNI/Host, metrics không public, ghi đè forwarded headers, streaming, gzip, DNS recreate
+và log rotation/HUP. Không gọi Gemini/Cohere/LLM. Kết quả ghi vào
+`backend/.pytest_production_audit_tmp/smoke/results.json` (đã gitignore). Finally dọn
+đúng project/volumes test, không dùng `docker system prune` hoặc xóa dữ liệu production.

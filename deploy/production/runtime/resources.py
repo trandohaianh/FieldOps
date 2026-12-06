@@ -34,19 +34,3 @@ async def owned_redis(url, *, io_timeout=0.003, max_connections=32, client_facto
         client = client_factory(connection_pool=pool)
         stack.push_async_callback(close_async, "redis-client", client.aclose)
         yield client  # Lazy connect: Redis outage must not prevent fail-open serving.
-
-
-@asynccontextmanager
-async def owned_aiokafka(producer_factory, consumer_factory):
-    """For apps using aiokafka; Confluent consumer has its own serialized owner.
-
-    Application must stop/drain its consume task before leaving this context.
-    """
-    async with AsyncExitStack() as stack:
-        producer = producer_factory()
-        stack.push_async_callback(close_async, "kafka-producer", producer.stop, 10.0)
-        await producer.start()
-        consumer = consumer_factory()
-        stack.push_async_callback(close_async, "kafka-consumer", consumer.stop, 10.0)
-        await consumer.start()
-        yield producer, consumer

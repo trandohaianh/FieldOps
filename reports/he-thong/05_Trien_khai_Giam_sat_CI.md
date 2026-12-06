@@ -17,7 +17,7 @@
 | Biến thể | Thành phần | Dùng khi |
 |---|---|---|
 | `deploy/cloud` | Caddy (TLS tự động) → `api` (uvicorn), `web` (Next standalone), `pipeline` (scheduler), Prometheus/Grafana; một volume `fieldops_data` dùng chung | Một VM (Oracle Ampere), triển khai qua `deploy.sh` từ GitHub Actions |
-| `deploy/production` | Gateway nginx, Postgres TLS, Redis ACL, Kafka, secrets qua `_FILE`; kèm hai dự án khác (`edu/`, `telecom/`) | Topology nhiều dịch vụ chạy cục bộ hoặc on-premise |
+| `deploy/production` | Gateway nginx, Postgres TLS, Redis ACL, secrets qua `_FILE` | Topology nhiều dịch vụ chạy cục bộ hoặc on-premise |
 | `render.yaml` / `railway.toml` | API (Docker) cùng Postgres được quản lý | PaaS dùng thử |
 
 ---
@@ -83,7 +83,6 @@ Thiếu `APP_ENV` thì API chạy ở chế độ dev: `/metrics` mở công kha
 ## 4. Hạn chế còn lại
 
 - **Hai cấu hình edge (đã có chốt chặn ở vòng 4):** `tests/test_edge_config_parity.py` so khớp header nền, Permissions-Policy, chính sách khung `/embed` và việc tắt buffer SSE giữa Caddy và nginx. Lần so khớp đầu tiên phát hiện nginx gửi `geolocation=()`, chặn nút "lấy vị trí hiện tại" của màn điều phối. Đã sửa: cả hai gửi `camera=(self), geolocation=(self)`.
-- **`deploy/production`** đóng gói chung với hai dự án khác; nên tách repo hoặc dùng submodule.
 - **Chưa chạy được cục bộ:** Caddy thật, promtool và Docker daemon. Sau khi deploy, nên kiểm bằng:
 
   ```bash

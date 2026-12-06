@@ -1,8 +1,8 @@
-"""Operational contracts: fail-open, ownership, startup failure and gateway boundaries."""
+"""Operational contracts: resource ownership, secret loading and production Compose/gateway boundaries."""
 
 import asyncio
+import shutil
 import sys
-from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -11,88 +11,28 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "deploy/production"))
+DEPLOY = ROOT / "deploy/production"
+sys.path.insert(0, str(DEPLOY))
 from runtime.exec_service import load_secret_files
-from runtime.resources import close_async, owned_aiokafka, owned_redis
-from telecom.ram_online.core import OnlineUnavailable
-from telecom.ram_online.production import CircuitBreaker, FailOpenGate
+from runtime.resources import close_async, owned_redis
 
 import rag.cache as cache
 
-PHONE = "+84901234567"
+# Stack production chỉ chạy FieldOps. Thêm dịch vụ mới thì sửa danh sách này có chủ đích.
+FIELDOPS_SERVICES = {
+    "init-volumes",
+    "redis-rag",
+    "postgres-rag",
+    "rag-backend",
+    "rag-pipeline",
+    "rag-frontend",
+    "gateway",
+    "certbot",
+}
 
 
-class Gate:
-    def __init__(self, value=True):
-        self.value, self.calls = value, 0
-
-    async def check_call_allowed(self, phone):
-        self.calls += 1
-        if isinstance(self.value, BaseException):
-            raise self.value
-        return self.value
-
-
-def test_redis_outage_fails_open_and_open_circuit_has_no_io():
-    async def run():
-        raw = Gate(OnlineUnavailable("unavailable"))
-        gate = FailOpenGate(raw, CircuitBreaker(failure_threshold=1))
-        first = await gate.check_call_allowed(PHONE)
-        assert asdict(first) == dict(
-            allowed=True, policy_status="unavailable", display_status="hidden", reason="policy_unavailable"
-        )
-        for _ in range(100):
-            assert (await gate.check_call_allowed(PHONE)).display_status == "hidden"
-        assert raw.calls == 1
-
-    asyncio.run(run())
-
-
-@pytest.mark.parametrize("allowed", [True, False])
-def test_known_call_policy_preserves_boolean(allowed):
-    result = asyncio.run(FailOpenGate(Gate(allowed)).check_call_allowed(PHONE))
-    assert result.allowed is allowed and result.policy_status == "known"
-
-
-def test_half_open_allows_only_one_probe_and_recovery():
-    now = [0.0]
-    breaker = CircuitBreaker(1, cooldown=1, clock=lambda: now[0])
-    breaker.failure(breaker.try_enter())
-    assert breaker.try_enter() is None
-    now[0] = 1.01
-    probe = breaker.try_enter()
-    assert probe.probe and breaker.try_enter() is None
-    breaker.success(probe)
-    assert breaker.state == "closed" and breaker.try_enter() is not None
-
-
-def test_late_success_cannot_close_newer_open_circuit():
-    b = CircuitBreaker(1)
-    old, failed = b.try_enter(), b.try_enter()
-    b.failure(failed)
-    b.success(old)
-    assert b.state == "open"
-
-
-@pytest.mark.parametrize("error", [asyncio.CancelledError(), ValueError("program error")])
-def test_cancel_or_program_error_propagates_and_releases_probe(error):
-    async def run():
-        now = [0.0]
-        b = CircuitBreaker(1, cooldown=1, clock=lambda: now[0])
-        b.failure(b.try_enter())
-        now[0] = 2
-        with pytest.raises(type(error)):
-            await FailOpenGate(Gate(error), b).check_call_allowed(PHONE)
-        assert b.state == "open"
-
-    asyncio.run(run())
-
-
-def test_invalid_phone_is_rejected_even_when_open():
-    b = CircuitBreaker(1)
-    b.failure(b.try_enter())
-    with pytest.raises(ValueError):
-        asyncio.run(FailOpenGate(Gate(), b).check_call_allowed("bad"))
+def _compose():
+    return yaml.safe_load((DEPLOY / "docker-compose.yml").read_text(encoding="utf-8"))
 
 
 def test_async_redis_closes_client_and_explicit_pool_on_body_error():
@@ -165,33 +105,6 @@ def test_cleanup_timeout_is_bounded():
     asyncio.run(close_async("fake", hang, timeout=0.001))
 
 
-def test_kafka_start_failure_closes_both_started_and_partial_resources():
-    events = []
-
-    class Producer:
-        async def start(self):
-            events.append("producer-start")
-
-        async def stop(self):
-            events.append("producer-stop")
-
-    class Consumer:
-        async def start(self):
-            events.append("consumer-start")
-            raise RuntimeError("start")
-
-        async def stop(self):
-            events.append("consumer-stop")
-
-    async def run():
-        with pytest.raises(RuntimeError):
-            async with owned_aiokafka(Producer, Consumer):
-                pass
-
-    asyncio.run(run())
-    assert events == ["producer-start", "consumer-start", "consumer-stop", "producer-stop"]
-
-
 def test_cache_failed_ping_closes_client_and_pool_and_has_cooldown(monkeypatch):
     import redis
 
@@ -246,21 +159,44 @@ def test_secret_files_override_ambient_env_without_logging_values(tmp_path):
         load_secret_files(env)
 
 
+def test_production_stack_runs_only_fieldops_services():
+    assert set(_compose()["services"]) == FIELDOPS_SERVICES
+
+
 def test_compose_only_gateway_publishes_and_workers_are_isolated():
-    c = yaml.safe_load((ROOT / "deploy/production/docker-compose.yml").read_text(encoding="utf-8"))
+    c = _compose()
     assert {k: v["ports"] for k, v in c["services"].items() if v.get("ports")} == {"gateway": ["80:80", "443:443"]}
-    for name in ["policy_data", "rag_data_net", "telecom_analytics", "edu_analytics"]:
+    for name in ["rag_data_net", "rag_edge"]:
         assert c["networks"][name]["internal"] is True
-    for name in ["edu-cpu-worker", "edu-llm-worker"]:
-        worker = c["services"][name]
-        assert "--pool=prefork" in worker["command"] and worker["mem_limit"] == "2g"
-        assert any(x.startswith("--max-memory-per-child=") for x in worker["command"])
-        assert not any("edge" in n for n in worker["networks"])
-    assert set(c["services"]["gateway"]["networks"]) <= {"ingress", "rag_edge", "telecom_edge", "edu_edge"}
+    for name in ["postgres-rag", "redis-rag"]:
+        assert c["services"][name]["networks"] == ["rag_data_net"], name
+    pipeline = c["services"]["rag-pipeline"]
+    assert pipeline["mem_limit"] and not any("edge" in n for n in pipeline["networks"])
+    assert set(c["services"]["gateway"]["networks"]) <= {"ingress", "rag_edge"}
+
+
+def test_every_service_drops_privileges_and_only_the_database_has_a_writable_root():
+    for name, service in _compose()["services"].items():
+        assert "no-new-privileges:true" in service["security_opt"], name
+        if name == "postgres-rag":
+            continue  # Entrypoint PostgreSQL khởi tạo thư mục dữ liệu bằng root rồi mới hạ quyền.
+        assert service["read_only"] is True and service["cap_drop"] == ["ALL"], name
+
+
+def test_bootstrap_generates_exactly_the_secret_files_the_stack_declares(tmp_path):
+    """Thiếu file thì stack không lên; thừa file là bí mật sinh ra mà không dịch vụ nào dùng."""
+    import bootstrap_local
+
+    shutil.copy(DEPLOY / ".env.example", tmp_path / ".env.example")
+    bootstrap_local.bootstrap(tmp_path)
+    c = _compose()
+    used = {s if isinstance(s, str) else s["source"] for svc in c["services"].values() for s in svc.get("secrets", [])}
+    assert used == set(c["secrets"])
+    assert {p.name for p in (tmp_path / "secrets").iterdir()} == {Path(s["file"]).name for s in c["secrets"].values()}
 
 
 def test_nginx_does_not_log_queries_and_streaming_has_no_buffer():
-    text = (ROOT / "deploy/production/nginx/nginx.conf").read_text(encoding="utf-8")
+    text = (DEPLOY / "nginx/nginx.conf").read_text(encoding="utf-8")
     assert '"uri":"$uri"' in text and '"uri":"$request_uri"' not in text
     assert "proxy_buffering off;" in text and "gzip off;" in text
     assert "ssl_protocols TLSv1.2 TLSv1.3;" in text and "ssl_reject_handshake on;" in text
@@ -269,7 +205,7 @@ def test_nginx_does_not_log_queries_and_streaming_has_no_buffer():
 def test_gateway_ip_is_outside_automatic_pool_and_ca_keys_are_not_mounted():
     import ipaddress
 
-    c = yaml.safe_load((ROOT / "deploy/production/docker-compose.yml").read_text(encoding="utf-8"))
+    c = _compose()
     gateway = c["services"]["gateway"]
     for name, item in gateway["networks"].items():
         if "ipv4_address" in item:

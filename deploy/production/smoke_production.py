@@ -8,7 +8,6 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
-import os
 from pathlib import Path
 import socket
 import ssl
@@ -28,16 +27,13 @@ def main():
     project="ai-final-audit-"+uuid.uuid4().hex[:8]
     base=yaml.safe_load((DEPLOY/"docker-compose.yml").read_text(encoding="utf-8"))
     override=out/"override.yml"
-    text="services:\n  gateway:\n    ports: !override [\"127.0.0.1:18080:80\", \"127.0.0.1:18443:443\"]\n    networks:\n"
-    for name,n in [("rag_edge",210),("telecom_edge",211),("edu_edge",212)]:
-        text+=f"      {name}:\n        ipv4_address: 10.253.{n}.2\n"
-    for name,n in [("rag-backend",210),("telecom-api",211),("edu-api",212)]:
-        command=[v.replace("172.30.10.2",f"10.253.{n}.2").replace("172.30.11.2",f"10.253.{n}.2").replace("172.30.12.2",f"10.253.{n}.2")
-                 for v in base["services"][name]["command"]]
-        text+=f"  {name}:\n    command: "+json.dumps(command)+"\n"
-    text+="networks:\n"
-    for name,n in [("rag_edge",210),("telecom_edge",211),("edu_edge",212)]:
-        text+=f"  {name}:\n    ipam:\n      config: !override [{{subnet: 10.253.{n}.0/24, ip_range: 10.253.{n}.128/25}}]\n"
+    # Private test subnet and loopback ports: never collide with a stack already running on this host.
+    command=[v.replace("172.30.10.2","10.253.210.2") for v in base["services"]["rag-backend"]["command"]]
+    text=("services:\n  gateway:\n    ports: !override [\"127.0.0.1:18080:80\", \"127.0.0.1:18443:443\"]\n"
+          "    networks:\n      rag_edge:\n        ipv4_address: 10.253.210.2\n"
+          "  rag-backend:\n    command: "+json.dumps(command)+"\n"
+          "networks:\n  rag_edge:\n    ipam:\n"
+          "      config: !override [{subnet: 10.253.210.0/24, ip_range: 10.253.210.128/25}]\n")
     override.write_text(text,encoding="utf-8")
     compose=["docker","compose","--env-file",str(DEPLOY/".env"),"-p",project,
              "-f",str(DEPLOY/"docker-compose.yml"),"-f",str(override)]
@@ -77,9 +73,8 @@ def main():
         created=True
         dc("up","-d","--no-build","--wait","--wait-timeout","240",timeout=300)
         checks["stack_started"]=True
-        # Each application's actual non-root image is serving before fixture substitution.
-        for host,path in [("api-rag.localhost","/health"),("telecom.localhost","/health"),("edu.localhost","/health")]:
-            wait(lambda:request(host,path)[0]==200,host+" health")
+        # The actual non-root API and web images are serving before fixture substitution.
+        wait(lambda:request("api-rag.localhost","/health")[0]==200,"api-rag.localhost health")
         assert request("rag.localhost","/")[0]==200
         checks["real_api_and_web_health"]=True
         h=http.client.HTTPConnection("127.0.0.1",18080,timeout=10)
@@ -88,7 +83,7 @@ def main():
         assert response.status==308 and response.getheader("Location")=="https://rag.localhost/hello?x=1"
         h.close();checks["http_redirect"]=True
         c=HTTPS("api-rag.localhost",18443,context=tls)
-        c.request("GET","/health",headers={"Host":"telecom.localhost"})
+        c.request("GET","/health",headers={"Host":"rag.localhost"})
         assert c.getresponse().status==421;c.close();checks["sni_host_mismatch_rejected"]=True
         try:
             with socket.create_connection(("127.0.0.1",18443),timeout=5) as raw:
@@ -97,90 +92,12 @@ def main():
         except ssl.SSLError:checks["unknown_sni_rejected"]=True
         assert request("api-rag.localhost","/metrics")[0]==404
         checks["metrics_not_public"]=True
-        # Real exact policy, followed by real Redis outage/recovery.
-        provision = """import os, sys, asyncio
-sys.path.insert(0, '/opt')
-from runtime.exec_service import load_secret_files
-load_secret_files(os.environ)
-from ram_online.core import make_client, PolicyStore
-async def go():
-    client = make_client(os.environ['POLICY_REDIS_URL'], io_timeout=1)
-    try:
-        policy = PolicyStore(client)
-        await policy.initialize_empty_policy()
-        await policy.set_blocked('+84901234567', True)
-    finally:
-        await client.aclose()
-asyncio.run(go())
-"""
-        dc("exec","-T","telecom-api","python","-B","-",data=provision)
-        key=(DEPLOY/"secrets/telecom_api_key").read_text().strip()
-        def call():
-            status,_,body=request("telecom.localhost","/v1/check-call","POST",json.dumps({"phone_number":"+84901234567"}),
-                                  {"Content-Type":"application/json","X-API-Key":key})
-            assert status==200
-            return json.loads(body)
-        wait(lambda:call()["allowed"] is False,"exact policy")
-        checks["telecom_known_policy"]=True
-        dc("stop","redis-policy")
-        degraded=call()
-        assert degraded["allowed"] is True and degraded["display_status"]=="hidden" and degraded["policy_status"]=="unavailable"
-        for _ in range(10):assert call()["allowed"] is True
-        checks["redis_outage_fail_open_hidden"]=True
-        dc("start","redis-policy")
-        wait(lambda:call()["allowed"] is False,"Redis persistence/recovery")
-        checks["redis_persistence_recovery"]=True
-        # Exercise Kafka mTLS -> real consumer -> analytical Redis Lua.
-        now=time.time_ns()//1000000
-        event=json.dumps({"caller":"+84901234567","call_id":uuid.uuid4().hex,"setup_ts_ms":now})
-        dc("exec","-T","kafka","/opt/kafka/bin/kafka-console-producer.sh","--bootstrap-server","kafka:9093",
-           "--producer.config","/run/secrets/kafka_admin_properties","--topic","telecom.call-setup.v1",
-           "--property","parse.key=true","--property","key.separator=|",data="+84901234567|"+event+"\n",timeout=45)
-        redis_cmd='REDISCLI_AUTH="$(cat /run/secrets/redis_password)"; export REDISCLI_AUTH; exec redis-cli --user app --raw "$@"'
-        def counted():
-            result=dc("exec","-T","redis-analytics","sh","-ec",redis_cmd,"--","ZCARD","{telecom-window:+84901234567}:calls")
-            return result.stdout.strip()=="1"
-        wait(counted,"Kafka mTLS consumer/Redis sink",timeout=60)
-        checks["kafka_mtls_to_lua_sink"]=True
-        negative_tls = """import socket, ssl
-context=ssl.create_default_context(cafile='/run/secrets/kafka_ca')
-rejected=False
-try:
-    with socket.create_connection(('kafka',9093),timeout=3) as raw:
-        with context.wrap_socket(raw,server_hostname='kafka') as connection:
-            connection.sendall(b'\\x00\\x00\\x00\\x00')
-            connection.recv(1)
-except ssl.SSLError:
-    rejected=True
-assert rejected, 'broker accepted client without certificate'
-try:
-    connection=socket.create_connection(('kafka',9094),timeout=2)
-except OSError:
-    pass
-else:
-    connection.close()
-    raise AssertionError('controller listener reachable from client network')
-print('client certificate required; controller is private')
-"""
-        dc("exec","-T","telecom-consumer","python","-B","-",data=negative_tls,timeout=15)
-        checks["kafka_requires_client_cert_and_private_controller"]=True
-        # The production worker command/config and actual Linux prefork processes are present.
-        inspect_code=("import sys,os,json;sys.path.insert(0,'/opt');from runtime.exec_service import load_secret_files;"
-                      "load_secret_files(os.environ);from edudss_engine.worker import celery_app;"
-                      "s=celery_app.control.inspect(timeout=5).stats() or {};"
-                      "p=[x['pool'] for x in s.values()];"
-                      "print(json.dumps({'workers':len(p),'prefork':all('prefork' in x.get('implementation','') for x in p),"
-                      "'max_tasks':[x.get('max-tasks-per-child') for x in p]}))")
-        worker=dc("exec","-T","edu-cpu-worker","python","-B","-c",inspect_code)
-        state=json.loads(worker.stdout)
-        assert state["workers"]>=2 and state["prefork"] and all(n==50 for n in state["max_tasks"])
-        checks["celery_workers_running"]=state
         # Strict streaming/header behavior is tested with an explicitly synthetic upstream.
         dc("stop","rag-backend")
         run(["docker","run","-d","--name",fixture,"--network",project+"_rag_edge","--network-alias","rag-backend",
              "--read-only","--cap-drop","ALL","--security-opt","no-new-privileges:true",
              "--mount",f"type=bind,src={DEPLOY/'smoke_asgi.py'},dst=/app/smoke_asgi.py,readonly",
-             "--entrypoint","uvicorn","ai-systems-telecom:audited","smoke_asgi:app","--host","0.0.0.0","--port","8000","--no-access-log"])
+             "--entrypoint","uvicorn","ai-systems-rag:audited","smoke_asgi:app","--host","0.0.0.0","--port","8000","--no-access-log"])
         wait(lambda:request("api-rag.localhost","/headers")[0]==200,"Nginx DNS recreate",timeout=45)
         data=json.loads(request("api-rag.localhost","/headers",headers={"X-Forwarded-For":"192.0.2.99","X-Forwarded-Proto":"http"})[2])
         assert data["x-forwarded-for"]!="192.0.2.99" and data["x-forwarded-proto"]=="https"

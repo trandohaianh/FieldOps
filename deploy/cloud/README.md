@@ -166,7 +166,7 @@ bash smoke.sh https://$APP_DOMAIN
 ## HTTPS riêng cho mỗi dự án (mặc định) và edge dùng chung (tuỳ chọn)
 
 **Mặc định:** Caddy trong `docker-compose.yml` chỉ phục vụ FieldOps (`$APP_DOMAIN`). FieldOps không
-phụ thuộc Caddy của dự án nào, và dự án khác (Telecom, EduDSS…) cũng không phụ thuộc Caddy này: mỗi
+phụ thuộc Caddy của dự án nào, và dự án khác cũng không phụ thuộc Caddy này: mỗi
 dự án tự có reverse proxy và chứng chỉ trong compose của chính nó, deploy độc lập.
 
 Muốn nhiều dự án trên **cùng một VM** thì chúng không thể cùng nghe cổng 80/443. Hai cách:

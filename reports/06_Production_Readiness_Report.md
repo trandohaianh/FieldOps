@@ -26,7 +26,7 @@
 - **Chưa thể ghi "Ready" vì hai lý do:**
   1. Một số giá trị chỉ chủ hệ thống có: khoá Gemini (thiếu khoá thì `/health/ready` trả 503, đúng thiết kế), tên miền, URL công khai trên Render/Railway.
   2. Hai điều chỉnh chỉ kiểm được trên Render/Railway thật: `TRUSTED_PROXY_HOPS` và SSE đi qua proxy `/api` của Next. SSE qua Caddy thì đã kiểm thật.
-- Stack `deploy/production` (nginx + Kafka + Telecom + EduDSS) chưa dry run ở đây, vì thư mục đó có `.env` thật. Compose của nó hợp lệ (`config --quiet`); chạy thật bằng `smoke_production.py` theo mục 6B.
+- Stack `deploy/production` (nginx + PostgreSQL + Redis) chưa dry run ở đây, vì thư mục đó có `.env` thật. Compose của nó hợp lệ (`config --quiet`); chạy thật bằng `smoke_production.py` theo mục 6B.
 
 ---
 
@@ -160,7 +160,7 @@ Mỗi lỗi có test hồi quy trong `tests/test_production_readiness.py` (26 te
 
 ### B. Stack production (`deploy/production`, nginx + secrets)
 
-1. Chạy `python bootstrap_local.py`. Lệnh này sinh secrets, `KAFKA_CLUSTER_ID` và TLS local.
+1. Chạy `python bootstrap_local.py`. Lệnh này sinh secrets và TLS local.
 2. Kiểm tra cấu hình:
    ```bash
    docker compose --env-file .env -f docker-compose.yml -f docker-compose.gemini.yml config --quiet
@@ -246,11 +246,11 @@ Mỗi lỗi có test hồi quy trong `tests/test_production_readiness.py` (26 te
 
 Ba test trên fail trên `76cc662`.
 
-### IP tĩnh trên subnet cố định (lỗi EduDSS gặp)
+### IP tĩnh trên subnet cố định
 
 Tình huống: trên subnet cố định, container vào mạng đầu tiên lấy `.2`, khiến lệnh `--ip` đặt sau đó cho Caddy/gateway lỗi "Address already in use". **FieldOps không bị:**
 - **`deploy/cloud`:** mạng `edge` dùng chung không có subnet cố định, và không container nào ghim IP. Caddy vào mạng qua compose, không qua `docker network connect --ip`.
-- **`deploy/production`:** gateway ghim `172.30.{10,11,12}.2`, nhưng cả ba mạng đều có `ip_range: 172.30.x.128/25`. Docker chỉ cấp IP động từ `.128` trở lên, nên `.2` luôn còn trống.
+- **`deploy/production`:** gateway ghim `172.30.10.2`, nhưng mạng `rag_edge` có `ip_range: 172.30.10.128/25`. Docker chỉ cấp IP động từ `.128` trở lên, nên `.2` luôn còn trống.
 - **Test chống tái phát:** `test_static_ips_never_collide_with_dynamically_assigned_ones` kiểm mọi `ipv4_address` nằm trong subnet nhưng ngoài `ip_range`, và kiểm stack cloud không ghim IP. Test này pass cả trên mã cũ, vì cấu hình đã đúng sẵn.
 
 ### Ghi chú khác

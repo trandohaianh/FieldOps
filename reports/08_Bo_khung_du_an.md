@@ -138,7 +138,7 @@ Quét các file `.py/.ts/.tsx/.cjs` đang được theo dõi, sau khi format:
 
 **Trước đây:**
 - Caddy của FieldOps là "cổng chung": nối mạng `edge` và import `/opt/edge/sites/*.caddy`.
-- EduDSS và Telecom phụ thuộc vào Caddy này.
+- Dự án khác trên cùng VM phụ thuộc vào Caddy này.
 
 **Bây giờ (mặc định):**
 - `deploy/cloud/docker-compose.yml`: Caddy **chỉ phục vụ FieldOps**. Không còn mạng `edge`, không còn mount `/opt/edge/sites`.
@@ -152,7 +152,7 @@ Quét các file `.py/.ts/.tsx/.cjs` đang được theo dõi, sau khi format:
   - mount `/opt/edge/sites`;
   - `Caddyfile.shared-edge`, import `Caddyfile` của FieldOps và `sites/*.caddy`.
 - Cách bật/tắt và việc dự án kia phải làm có trong `deploy/cloud/README.md`.
-- Mã của Telecom/EduDSS không bị sửa; các phiên làm dự án đó tự gỡ phụ thuộc.
+- Mã của dự án khác không bị sửa; mỗi dự án tự gỡ phụ thuộc.
 
 **Test:**
 - `test_fieldops_caddy_serves_only_fieldops_by_default`
