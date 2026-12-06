@@ -1,5 +1,5 @@
 # FieldOps — hướng dẫn cho trợ lý AI
-Cập nhật 05/12/2026
+Cập nhật 06/12/2026
 
 FieldOps là nền tảng vận hành dịch vụ hiện trường (sửa mạng cáp quang FTTH, thiết bị viễn thông). Trưởng đội/điều phối dùng web để tạo và giao ca, xếp lịch tuyến, nạp SOP và kết nối CRM/NMS. Kỹ thuật viên dùng app mobile, kể cả khi mất sóng, để làm checklist, chụp ảnh, ký biên bản đóng ca và hỏi trợ lý RAG. Trợ lý chỉ trả lời theo tài liệu của đội và có nhãn nguồn 【E#】. Repo công khai làm portfolio. Giai đoạn hiện tại là giai đoạn 1 của `docs/PRD.md`: một đội thật, hạ tầng 0 đồng, dưới 50 người dùng, hạn 06/12/2026. Đã code và test đạt M1–M15. Bước 7–8 (bảo mật, hiệu năng, diễn tập khôi phục) đã làm. Bước 9 (triển khai) chưa làm thật vì còn chờ chủ dự án làm các việc cần tài khoản.
 
@@ -42,7 +42,7 @@ Giám sát: /metrics (Prometheus, production cần Bearer METRICS_TOKEN) → Gra
 - `backend/schema_migrations.py` chứa migration đánh số do dự án tự viết (không dùng Alembic).
 - Mỗi package tính năng trong `backend/` theo mẫu `router.py` / `schemas.py` / `models.py` / `service.py`:
   - `auth/`: đăng nhập email và Google, cookie phiên, rate-limit, lời mời đăng ký, quyền riêng tư (tải dữ liệu, xoá tài khoản).
-  - `field/`: lõi hiện trường. Gồm ca và checklist, `photos.py`, `closures.py` (biên bản đóng ca), `geocode.py` (Nominatim), `push.py` (Expo Push), `dispatch.py` (xếp tuyến), `integrations.py` (webhook CRM/NMS và outbox).
+  - `field/`: lõi hiện trường. Gồm ca và checklist, `photos.py`, `closures.py` (biên bản đóng ca), `geocode.py` (Nominatim), `push.py` (Expo Push), `dispatch.py` (xếp tuyến), `integrations/` (webhook CRM/NMS và outbox: `inbound.py` nhận, `outbound.py` gửi và outbox, `management.py` API quản lý, `security.py` ký HMAC và chặn SSRF, `retention.py` dọn bản ghi cũ).
   - `rag/`: `ingest.py`, `retriever.py`, `bm25.py`, `rerank.py`, `chain.py`, `answer_tiers.py`, `answer_cache.py`, `safety.py`, `pii.py`, `grounding.py`, `evidence.py`, `judge.py`, `llm.py`.
   - `rag/technical/`: Technical RAG, mô-đun bật riêng, chưa nối vào chat (`docs/TECHNICAL-RAG.md`).
   - `chat/`: hội thoại.
@@ -92,6 +92,7 @@ Kiểm thử (đúng các bước CI trong `.github/workflows/ci.yml`):
 backend\.venv\Scripts\python.exe -B -m pytest tests/ -q -p no:cacheprovider --basetemp D:/_t/pt/fieldops
 backend\.venv\Scripts\python.exe -B -m pytest tests/test_answer_routing.py -q --basetemp D:/_t/pt/routing   # một file
 node --test tests/client_state.test.cjs          # 34 test client; dùng typescript ở frontend/node_modules, không có thì ở mobile/node_modules
+python -I -m pytest --noconftest tests/test_web_field_page_e2e.py -q -p no:cacheprovider   # E2E màn ca, API giả lập: Python có playwright + web đang chạy ở FIELDOPS_WEB_URL
 backend\.venv\Scripts\python.exe -B backend/scripts/check_dependencies.py
 backend\.venv\Scripts\python.exe -B backend/scripts/run_rag_evaluation.py --mode validate-only
 backend\.venv\Scripts\python.exe -B backend/scripts/run_eval_benchmark.py --offline --output fieldops_eval_results.json --fail-on-regression
@@ -145,10 +146,10 @@ Vận hành (chạy trong `backend/`; các lệnh này ghi vào `data/`, nên h�
 - Ngôn ngữ: giao diện và thông báo cho người dùng viết tiếng Việt. Tên trong mã luôn tiếng Anh. Comment giải thích "vì sao" có thể viết tiếng Việt.
 - Kích thước file:
   - Mục tiêu dưới khoảng 800 dòng. Chỉ tách file khi đã có test bao phủ; chưa có thì viết test trước.
-  - Đang vượt: `frontend/app/(app)/field/page.tsx` (1098 dòng), `mobile/lib/api.ts` (869), `backend/field/integrations.py` (840).
+  - Đang vượt (đếm 06/12/2026): `mobile/lib/api.ts` (869 dòng), `tests/test_web_field_page_e2e.py` (840). `page.tsx` màn ca đã tách còn 530 dòng; `field/integrations` đã thành package, file lớn nhất 279 dòng.
 - Lint:
   - ruff (E, F, W, I, B, UP; dòng 120; nhắm py311) và ruff format.
-  - ESLint cho phép tối đa 20 cảnh báo, con số này chỉ được giảm. Prettier lo định dạng.
+  - ESLint web cho phép tối đa 20 cảnh báo, mobile tối đa 10 (quy tắc React Compiler để mức cảnh báo); các con số này chỉ được giảm. Prettier lo định dạng (web).
 - Commit:
   - Commit trước khi làm thay đổi rủi ro.
   - Không gộp thay đổi format cơ học với thay đổi hành vi trong cùng một commit.
@@ -174,6 +175,7 @@ Vận hành (chạy trong `backend/`; các lệnh này ghi vào `data/`, nên h�
 - **Test không gọi truy xuất thật:** `tests/conftest.py` chặn `rag.chain.retrieve`. Test nào đi qua chuỗi RAG phải giả lập `rag.chain.retrieve` hoặc `plan_rag_answer`, nếu không sẽ báo `AssertionError`. Không bao giờ để test gọi Gemini bằng khoá trong `.env`.
 - **Test bị bỏ qua (skip) một cách lặng lẽ:**
   - Test PostgreSQL cần `FIELDOPS_TEST_POSTGRES_URL` trỏ tới CSDL test riêng.
+  - E2E màn ca `tests/test_web_field_page_e2e.py` (21 test) giả lập toàn bộ API: chỉ cần playwright và web đang chạy (`FIELDOPS_WEB_URL`, mặc định `http://localhost:3001`). Chạy bằng Python có playwright với `--noconftest` (conftest cần venv backend); chạy bằng `backend\.venv` thì 21 test này bị skip.
   - Test trình duyệt (`tests/test_web_chat_open.py`, `tests/test_web_ui_lively.py`) cần playwright, cần web và API đang chạy (`FIELDOPS_WEB_URL` mặc định `http://localhost:3001`, `FIELDOPS_API_URL`) và cần `FIELDOPS_UI_EMAIL` / `FIELDOPS_UI_PASSWORD`. Lấy tài khoản từ `TAI-KHOAN.md`, không in ra.
   - Vì vậy "pytest đạt" trên máy chưa có nghĩa là các test này đã chạy. Báo cáo phải nêu số test bị skip.
 - **SQLite chỉ cho một tiến trình ghi (quyết định F2-A):**
@@ -181,7 +183,7 @@ Vận hành (chạy trong `backend/`; các lệnh này ghi vào `data/`, nên h�
   - Không mở hai bản API dùng chung `data/`.
   - Chỉ mục BM25 và cache nằm trong RAM của từng tiến trình. Rate-limit chỉ dùng chung được khi có `REDIS_URL`.
 - **`data/app.db` là dữ liệu dev đang dùng.** Không xoá hay ghi đè; muốn thử thì sao chép ra `D:\_t`. Khôi phục chỉ chạy với `--dry-run` nếu chưa được phép.
-- **`backend/field/integrations.py`:** test monkeypatch trực tiếp các tên trong module này (`reports/08_Bo_khung_du_an.md` §7). Khi tách file phải giữ các tên đó ở chỗ cũ (re-export) hoặc sửa test theo.
+- **`backend/field/integrations/` (package, tách ngày 06/12/2026):** `__init__.py` re-export mọi tên cũ nên import cũ vẫn chạy, nhưng monkeypatch phải vá ở module định nghĩa (`outbound`, `security`, `inbound`…). Vá qua `field.integrations` không tới được code đã tách và test xanh giả. `tests/test_field_integrations_package.py` chặn kiểu vá sai này.
 - **Lệnh tốn tiền:** `run_evals.py --mode live`, `--judge`, `run_rag_evaluation.py --allow-external-calls` / `--generate` đều gọi Gemini và tốn token. Phải hỏi trước. `--update-baseline` chỉ dùng sau khi cải tiến có chủ đích và được đồng ý.
 - **Cài đặt Python:**
   - `requirements.txt` ghim `numpy<2` và `chromadb==1.5.9`.
@@ -195,15 +197,25 @@ Vận hành (chạy trong `backend/`; các lệnh này ghi vào `data/`, nên h�
   - `mobile/` dùng TypeScript 6 (luôn bật `esModuleInterop`), frontend dùng 5.9. Trong `tests/client_state.test.cjs`, mock có `default` phải kèm `__esModule: true`; thiếu thì test chỉ đạt với TypeScript của frontend.
 - **Bộ lọc an toàn và định tuyến câu trả lời chỉ dựa trên quy tắc từ vựng** (regex, tỉ lệ trùng từ). Ngưỡng được hiệu chỉnh trên 68 câu giả lập với embedding băm offline, nên đổi ngưỡng phải chạy lại `calibrate_answer_tiers.py` và bộ eval. Tắt từng tầng bằng `RAG_ANSWER_CACHE=0`, `RAG_DOCS_TIER=0`, `RAG_MIN_RELEVANCE=0`.
   - `safety.py` so khớp trên bản chuẩn hoá ký tự (ký tự vô hình, ký tự "tag", chữ Kirin/Hy Lạp giả dạng, chữ toàn khổ, leetspeak, chữ cách rời, nhiều dấu cách). Bản chuẩn hoá chỉ dùng để so khớp; văn bản gửi đi chỉ đổi khi bị trung hoà.
-  - Lưới an toàn: `tests/test_safety_adversarial.py` (326 case). Case `gap(...)` là lỗ hổng từ vựng đã biết, đánh dấu `xfail(strict=True)`, chờ chủ dự án quyết. Sửa xong một case thì test báo XPASS (đỏ): đổi `gap` thành `ok`.
+  - Lưới an toàn: `tests/test_safety_adversarial.py` (363 case). 34 case `gap` cũ đã sửa ngày 06/12/2026 (`docs/RAG-ROADMAP.md`), hiện không còn `gap`. Lỗ hổng mới tìm thấy thì ghi thành `gap(...)` (`xfail(strict=True)`); sửa xong test báo XPASS (đỏ): đổi `gap` thành `ok`. Mỗi lần sửa thêm câu gần giống ở chiều ngược lại (câu kỹ thuật vẫn qua, câu tấn công vẫn bị chặn).
   - Đổi `safety.py`, `pii.py` hoặc `is_follow_up` thì chạy file test này, `tests/test_answer_routing*.py` và eval offline (holdout + dev), so tầng trả lời từng câu với lần trước.
 - **Không bật cùng lúc** DAG Airflow và `pipeline.jobs.runner --schedule`.
 - **Venv cũ trong tài liệu:** `backend\.pytest_security_runtime_tmp\.venv` không còn; lệnh trong tài liệu đã đổi sang `backend\.venv` (05/12/2026), tên cũ chỉ còn trong ghi chép lịch sử. Venv công cụ pip-audit `backend\.pytest_security_tmp\tooling` trong `docs/DEPENDENCY-SECURITY.md` cũng không còn: cần tạo lại khi chạy audit.
 
 ## Việc đang dở / bước tiếp theo
-- HEAD trùng `origin/fullstack/fieldops-production` và đi trước `origin/main` 6 commit. Commit mới nhất là "Sửa chat trống khi mở lại hội thoại; câu hỏi lặp lại giữa hội thoại không gọi AI".
-- Đợt "lưới an toàn bằng test" ngày 05/12/2026 để lại thay đổi **chưa commit**, chờ chủ dự án duyệt: chuẩn hoá ký tự trong `backend/rag/safety.py` và `pii.py`, `tests/test_safety_adversarial.py`, `docs/STREAM_RAG_ANSWER.md`, sửa tài liệu lệch code. 34 lỗ hổng từ vựng của bộ lọc (case `gap`) chờ chủ dự án quyết.
-- Đã lên kế hoạch cho đợt sau: tách `backend/field/integrations.py` và `frontend/app/(app)/field/page.tsx`.
+- Các commit ngày 06/12/2026 **chưa push**, chờ chủ dự án duyệt. HEAD đi trước `origin/fullstack/fieldops-production` 7 commit và trước `origin/main` 17 commit (tính cả commit cập nhật file này):
+  - `f7f4881` tách `field/integrations.py` thành package; `27922e2` E2E màn ca; `b63eb46` tách `page.tsx` màn ca.
+  - `bfc13d7` lint + test cho mobile, sửa lockfile mobile (lockfile cũ làm `npm ci` lỗi).
+  - `a5eeb66` sửa báo cáo: compose production không bật TLS cho Postgres; `918e10c` sửa cả 34 lỗ hổng từ vựng của bộ lọc.
+- Số đo 06/12/2026 (máy dev): pytest 1330 đạt, 48 bỏ qua (36 cần playwright, 12 cần PostgreSQL test), 0 xfail. E2E màn ca 21/21 (chạy riêng bằng Python có playwright). Client 34/34. ESLint web 18 cảnh báo, mobile 10. `next build` đạt. Eval offline dev/holdout giống hệt trước khi sửa bộ lọc.
+- Kết nối tới Postgres/Redis trong `deploy/production` không có TLS, chỉ nằm trong mạng Docker nội bộ. Bật TLS là đổi kiến trúc, chờ chủ dự án quyết (`reports/he-thong/05` §4).
+- Ghi nhận, chưa sửa:
+  - `owned_redis` / `close_async` trong `deploy/production/runtime/resources.py`.
+  - `__pycache__` lạc trong `deploy/production/`.
+  - `frontend/AGENTS.md` do `next dev` tự sinh, chưa commit; chủ dự án quyết có giữ không.
+  - `field/integrations/outbound.py` đọc `FIELD_WEBHOOK_DEADLINE_SECONDS` ngoài `config.py` (có từ trước khi tách).
+  - Lỗi console React "Encountered a script tag" khi chạy `next dev`; cảnh báo `MODULE_TYPELESS_PACKAGE_JSON` của `tailwind.config.ts` khi build.
+  - 10 cảnh báo React Compiler ở mobile (ref đọc trong render ở `SignaturePad`, `MapPicker`; setState trong effect): cần test và thử máy thật trước khi viết lại.
 - **Bước 9, triển khai** (`docs/TRIEN_KHAI_VA_BAO_TRI.md` §1): các mục 4–11 đều là việc của chủ dự án.
   - Tạo VM Oracle Always Free (ARM).
   - Trỏ tên miền DuckDNS về VM.

@@ -62,7 +62,7 @@ Thiếu `APP_ENV` thì API chạy ở chế độ dev: `/metrics` mở công kha
   - `docker compose config`;
   - frontend: typecheck, build và `npm audit`;
   - client-state test;
-  - mobile: `tsc`;
+  - mobile: ESLint (tối đa 10 cảnh báo), `tsc` và test client bằng TypeScript của mobile (thêm 06/12/2026);
   - build image đa kiến trúc.
 - **Bước "Validate docker compose" (F2, đã sửa):** chạy `python -B deploy/production/bootstrap_local.py` trước `docker compose config`. File `docker-compose.yml` gốc `include` tới `deploy/production/.env`, file này bị gitignore và cần secret do bootstrap sinh ra, nên trước đây job này **luôn đỏ** trên checkout sạch.
 
