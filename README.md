@@ -362,10 +362,11 @@ pytest tests/ -v                                  # backend (cần backend/requi
 node --test tests/client_state.test.cjs           # logic hàng đợi offline / phiên (frontend + mobile)
 ruff check backend tests && ruff format --check backend tests   # lint + format Python
 cd frontend && npm run lint && npm run format:check && npm run typecheck && npm run build
+cd mobile && npm run lint && npm run typecheck && npm test   # lint Expo (tối đa 10 cảnh báo), typecheck, test client
 pre-commit install                                # chạy lint tự động mỗi lần commit (một lần)
 ```
 
-GitHub Actions: `.github/workflows/ci.yml`. CI kiểm tra backend, build web, kiểm thử hàng đợi/streaming và typecheck mobile.
+GitHub Actions: `.github/workflows/ci.yml`. CI kiểm tra backend, build web, kiểm thử hàng đợi/streaming và lint, typecheck, test client cho mobile.
 
 Xem [ghi chú nâng cấp, thay đổi phiên đăng nhập và kiểm tra trước triển khai](docs/UPGRADE-NOTES.md).
 

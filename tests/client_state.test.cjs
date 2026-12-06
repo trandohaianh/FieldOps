@@ -3,7 +3,18 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const ts = require("../frontend/node_modules/typescript");
+// TypeScript chỉ dùng để dịch .ts sang JS. Lấy ở frontend/ hoặc mobile/, bên nào đã cài:
+// job CI của mobile chỉ có mobile/node_modules.
+const ts = (() => {
+  for (const app of ["frontend", "mobile"]) {
+    try {
+      return require(`../${app}/node_modules/typescript`);
+    } catch (error) {
+      if (error.code !== "MODULE_NOT_FOUND") throw error;
+    }
+  }
+  throw new Error("Cần cài typescript trong frontend/ hoặc mobile/ (npm ci) trước khi chạy test client");
+})();
 
 const root = path.resolve(__dirname, "..");
 const compiled = new Map();
@@ -803,12 +814,12 @@ function pushModule({ os = "android", granted = false, canAskAgain = true, serve
   const storage = new Map(stored ? [["fieldops.push_token", stored]] : []);
   const mod = load("mobile/lib/push.ts", {
     "react-native": { Platform: { OS: os } },
-    "@react-native-async-storage/async-storage": { default: {
+    "@react-native-async-storage/async-storage": { __esModule: true, default: {
       getItem: async (k) => storage.get(k) ?? null,
       setItem: async (k, v) => { storage.set(k, v); },
       removeItem: async (k) => { storage.delete(k); },
     } },
-    "expo-constants": { default: { expoConfig: { extra: { eas: { projectId: "proj-1" } } } } },
+    "expo-constants": { __esModule: true, default: { expoConfig: { extra: { eas: { projectId: "proj-1" } } } } },
     "expo-device": { isDevice: true },
     "expo-notifications": {
       AndroidImportance: { HIGH: 4 },

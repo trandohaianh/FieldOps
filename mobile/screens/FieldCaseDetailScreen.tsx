@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -37,7 +38,6 @@ import { colors, radius } from "../lib/theme";
 import GradientButton from "../components/GradientButton";
 import CasePhotosSection from "../components/CasePhotosSection";
 import CloseCaseSheet, { type CloseCaseForm } from "../components/CloseCaseSheet";
-import { Linking } from "react-native";
 
 const statusOptions: { value: api.CaseStatus; label: string }[] = [
   { value: "in_progress", label: "Đang xử lý" },

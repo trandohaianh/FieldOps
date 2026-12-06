@@ -91,7 +91,7 @@ Kiểm thử (đúng các bước CI trong `.github/workflows/ci.yml`):
 ```powershell
 backend\.venv\Scripts\python.exe -B -m pytest tests/ -q -p no:cacheprovider --basetemp D:/_t/pt/fieldops
 backend\.venv\Scripts\python.exe -B -m pytest tests/test_answer_routing.py -q --basetemp D:/_t/pt/routing   # một file
-node --test tests/client_state.test.cjs          # 34 test client; cần frontend/node_modules (dùng typescript trong đó)
+node --test tests/client_state.test.cjs          # 34 test client; dùng typescript ở frontend/node_modules, không có thì ở mobile/node_modules
 backend\.venv\Scripts\python.exe -B backend/scripts/check_dependencies.py
 backend\.venv\Scripts\python.exe -B backend/scripts/run_rag_evaluation.py --mode validate-only
 backend\.venv\Scripts\python.exe -B backend/scripts/run_eval_benchmark.py --offline --output fieldops_eval_results.json --fail-on-regression
@@ -106,7 +106,10 @@ node node_modules/eslint/bin/eslint.js --max-warnings=20 .
 node node_modules/prettier/bin/prettier.cjs --check .
 node node_modules/typescript/bin/tsc --noEmit --incremental false
 node node_modules/next/dist/bin/next build
-cd ..\mobile; node node_modules/typescript/bin/tsc --noEmit --incremental false   # mobile chỉ có typecheck, chưa có lint
+cd ..\mobile
+node node_modules/eslint/bin/eslint.js --max-warnings=10 .   # Expo flat config (eslint.config.js); số cảnh báo chỉ được giảm
+node node_modules/typescript/bin/tsc --noEmit --incremental false
+node --test ../tests/client_state.test.cjs                    # test client bằng TypeScript 6 của mobile (như job CI typecheck-mobile)
 ```
 Vận hành (chạy trong `backend/`; các lệnh này ghi vào `data/`, nên hỏi trước khi chạy trên dữ liệu thật):
 - `python -m pipeline.jobs.runner`: chạy chuỗi job hằng ngày một lần. Thêm `--only <task>` để chạy riêng một job.
@@ -189,6 +192,7 @@ Vận hành (chạy trong `backend/`; các lệnh này ghi vào `data/`, nên h�
 - **Next.js 16 và Expo 57 có thay đổi lớn:**
   - Với mobile, đọc `mobile/AGENTS.md`: phải xem tài liệu Expo đúng phiên bản (https://docs.expo.dev/versions/v57.0.0/) trước khi viết code.
   - Next 16 dùng `proxy.ts`, ESLint dạng flat config.
+  - `mobile/` dùng TypeScript 6 (luôn bật `esModuleInterop`), frontend dùng 5.9. Trong `tests/client_state.test.cjs`, mock có `default` phải kèm `__esModule: true`; thiếu thì test chỉ đạt với TypeScript của frontend.
 - **Bộ lọc an toàn và định tuyến câu trả lời chỉ dựa trên quy tắc từ vựng** (regex, tỉ lệ trùng từ). Ngưỡng được hiệu chỉnh trên 68 câu giả lập với embedding băm offline, nên đổi ngưỡng phải chạy lại `calibrate_answer_tiers.py` và bộ eval. Tắt từng tầng bằng `RAG_ANSWER_CACHE=0`, `RAG_DOCS_TIER=0`, `RAG_MIN_RELEVANCE=0`.
   - `safety.py` so khớp trên bản chuẩn hoá ký tự (ký tự vô hình, ký tự "tag", chữ Kirin/Hy Lạp giả dạng, chữ toàn khổ, leetspeak, chữ cách rời, nhiều dấu cách). Bản chuẩn hoá chỉ dùng để so khớp; văn bản gửi đi chỉ đổi khi bị trung hoà.
   - Lưới an toàn: `tests/test_safety_adversarial.py` (326 case). Case `gap(...)` là lỗ hổng từ vựng đã biết, đánh dấu `xfail(strict=True)`, chờ chủ dự án quyết. Sửa xong một case thì test báo XPASS (đỏ): đổi `gap` thành `ok`.
