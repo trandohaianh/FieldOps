@@ -64,7 +64,7 @@ def test_ingest_never_hands_a_legacy_doc_to_the_docx_loader(tmp_path):
 
 
 def test_frontend_upload_pickers_do_not_offer_doc():
-    for rel in ("frontend/components/UploadZone.tsx", "frontend/app/(app)/field/page.tsx"):
+    for rel in ("frontend/components/UploadZone.tsx", "frontend/components/field/KnowledgePanel.tsx"):
         text = (ROOT / rel).read_text(encoding="utf-8")
         accepts = re.findall(r'accept="([^"]*)"', text)
         assert accepts and all(".doc" not in a.split(",") for a in accepts), rel
