@@ -1,5 +1,5 @@
 # FieldOps — hướng dẫn cho trợ lý AI
-Cập nhật 06/12/2026
+Cập nhật 07/12/2026
 
 FieldOps là nền tảng vận hành dịch vụ hiện trường (sửa mạng cáp quang FTTH, thiết bị viễn thông). Trưởng đội/điều phối dùng web để tạo và giao ca, xếp lịch tuyến, nạp SOP và kết nối CRM/NMS. Kỹ thuật viên dùng app mobile, kể cả khi mất sóng, để làm checklist, chụp ảnh, ký biên bản đóng ca và hỏi trợ lý RAG. Trợ lý chỉ trả lời theo tài liệu của đội và có nhãn nguồn 【E#】. Repo công khai làm portfolio. Giai đoạn hiện tại là giai đoạn 1 của `docs/PRD.md`: một đội thật, hạ tầng 0 đồng, dưới 50 người dùng, hạn 06/12/2026. Đã code và test đạt M1–M15. Bước 7–8 (bảo mật, hiệu năng, diễn tập khôi phục) đã làm. Bước 9 (triển khai) chưa làm thật vì còn chờ chủ dự án làm các việc cần tài khoản.
 
@@ -64,7 +64,7 @@ Giám sát: /metrics (Prometheus, production cần Bearer METRICS_TOKEN) → Gra
   - `lib/`: `api.ts`, `offlineQueue.ts` (IndexedDB), `auth.tsx`.
   - `proxy.ts` đặt CSP có nonce (Next 16 dùng `proxy.ts` thay cho middleware).
 - `mobile/`: `screens/`, `components/`, `navigation/` và `lib/` (`api.ts`, `fieldOffline.ts` giữ hàng đợi trong SecureStore, `mySchedule.ts`, `push.ts`). URL API lấy từ `EXPO_PUBLIC_API_URL`.
-- `tests/`: pytest cho backend và `client_state.test.cjs` cho logic `lib/` của web và mobile.
+- `tests/`: pytest cho backend và `client_state.test.cjs` cho logic `lib/` của web và mobile. `field_page_e2e_support.py` là dữ liệu và API giả lập của E2E màn ca, không phải file test.
 - Triển khai:
   - `deploy/cloud/`: 1 VM Oracle với Caddy HTTPS (`setup-vm.sh`, `deploy.sh`, `smoke.sh`).
   - `deploy/production/`: Compose nhiều dịch vụ sau nginx. `docker-compose.yml` ở gốc include file Compose trong thư mục này.
@@ -146,7 +146,8 @@ Vận hành (chạy trong `backend/`; các lệnh này ghi vào `data/`, nên h�
 - Ngôn ngữ: giao diện và thông báo cho người dùng viết tiếng Việt. Tên trong mã luôn tiếng Anh. Comment giải thích "vì sao" có thể viết tiếng Việt.
 - Kích thước file:
   - Mục tiêu dưới khoảng 800 dòng. Chỉ tách file khi đã có test bao phủ; chưa có thì viết test trước.
-  - Đang vượt (đếm 06/12/2026): `mobile/lib/api.ts` (869 dòng), `tests/test_web_field_page_e2e.py` (840). `page.tsx` màn ca đã tách còn 530 dòng; `field/integrations` đã thành package, file lớn nhất 279 dòng.
+  - Đang vượt (đếm 07/12/2026): `tests/client_state.test.cjs` (907 dòng), `mobile/lib/api.ts` (869).
+  - Đã tách: `page.tsx` màn ca còn 530 dòng; `field/integrations` thành package, file lớn nhất 279 dòng; E2E màn ca còn 482 dòng, phần giả lập sang `tests/field_page_e2e_support.py` (388).
 - Lint:
   - ruff (E, F, W, I, B, UP; dòng 120; nhắm py311) và ruff format.
   - ESLint web cho phép tối đa 20 cảnh báo, mobile tối đa 10 (quy tắc React Compiler để mức cảnh báo); các con số này chỉ được giảm. Prettier lo định dạng (web).
@@ -175,7 +176,7 @@ Vận hành (chạy trong `backend/`; các lệnh này ghi vào `data/`, nên h�
 - **Test không gọi truy xuất thật:** `tests/conftest.py` chặn `rag.chain.retrieve`. Test nào đi qua chuỗi RAG phải giả lập `rag.chain.retrieve` hoặc `plan_rag_answer`, nếu không sẽ báo `AssertionError`. Không bao giờ để test gọi Gemini bằng khoá trong `.env`.
 - **Test bị bỏ qua (skip) một cách lặng lẽ:**
   - Test PostgreSQL cần `FIELDOPS_TEST_POSTGRES_URL` trỏ tới CSDL test riêng.
-  - E2E màn ca `tests/test_web_field_page_e2e.py` (21 test) giả lập toàn bộ API: chỉ cần playwright và web đang chạy (`FIELDOPS_WEB_URL`, mặc định `http://localhost:3001`). Chạy bằng Python có playwright với `--noconftest` (conftest cần venv backend); chạy bằng `backend\.venv` thì 21 test này bị skip.
+  - E2E màn ca `tests/test_web_field_page_e2e.py` (21 test, phần giả lập ở `tests/field_page_e2e_support.py`) giả lập toàn bộ API: chỉ cần playwright và web đang chạy (`FIELDOPS_WEB_URL`, mặc định `http://localhost:3001`). Chạy bằng Python có playwright với `--noconftest` (conftest cần venv backend); chạy bằng `backend\.venv` thì 21 test này bị skip.
   - Test trình duyệt (`tests/test_web_chat_open.py`, `tests/test_web_ui_lively.py`) cần playwright, cần web và API đang chạy (`FIELDOPS_WEB_URL` mặc định `http://localhost:3001`, `FIELDOPS_API_URL`) và cần `FIELDOPS_UI_EMAIL` / `FIELDOPS_UI_PASSWORD`. Lấy tài khoản từ `TAI-KHOAN.md`, không in ra.
   - Vì vậy "pytest đạt" trên máy chưa có nghĩa là các test này đã chạy. Báo cáo phải nêu số test bị skip.
 - **SQLite chỉ cho một tiến trình ghi (quyết định F2-A):**
@@ -194,6 +195,7 @@ Vận hành (chạy trong `backend/`; các lệnh này ghi vào `data/`, nên h�
 - **Next.js 16 và Expo 57 có thay đổi lớn:**
   - Với mobile, đọc `mobile/AGENTS.md`: phải xem tài liệu Expo đúng phiên bản (https://docs.expo.dev/versions/v57.0.0/) trước khi viết code.
   - Next 16 dùng `proxy.ts`, ESLint dạng flat config.
+  - `next dev` tự ghi khối hướng dẫn vào `frontend/AGENTS.md` (đã commit; `frontend/CLAUDE.md` trỏ tới nó, giống `mobile/`). Nó còn đổi `frontend/next-env.d.ts` sang đường dẫn `.next/dev/types`: đừng commit thay đổi đó, trả lại bằng `git checkout -- frontend/next-env.d.ts`.
   - `mobile/` dùng TypeScript 6 (luôn bật `esModuleInterop`), frontend dùng 5.9. Trong `tests/client_state.test.cjs`, mock có `default` phải kèm `__esModule: true`; thiếu thì test chỉ đạt với TypeScript của frontend.
 - **Bộ lọc an toàn và định tuyến câu trả lời chỉ dựa trên quy tắc từ vựng** (regex, tỉ lệ trùng từ). Ngưỡng được hiệu chỉnh trên 68 câu giả lập với embedding băm offline, nên đổi ngưỡng phải chạy lại `calibrate_answer_tiers.py` và bộ eval. Tắt từng tầng bằng `RAG_ANSWER_CACHE=0`, `RAG_DOCS_TIER=0`, `RAG_MIN_RELEVANCE=0`.
   - `safety.py` so khớp trên bản chuẩn hoá ký tự (ký tự vô hình, ký tự "tag", chữ Kirin/Hy Lạp giả dạng, chữ toàn khổ, leetspeak, chữ cách rời, nhiều dấu cách). Bản chuẩn hoá chỉ dùng để so khớp; văn bản gửi đi chỉ đổi khi bị trung hoà.
@@ -203,17 +205,13 @@ Vận hành (chạy trong `backend/`; các lệnh này ghi vào `data/`, nên h�
 - **Venv cũ trong tài liệu:** `backend\.pytest_security_runtime_tmp\.venv` không còn; lệnh trong tài liệu đã đổi sang `backend\.venv` (05/12/2026), tên cũ chỉ còn trong ghi chép lịch sử. Venv công cụ pip-audit `backend\.pytest_security_tmp\tooling` trong `docs/DEPENDENCY-SECURITY.md` cũng không còn: cần tạo lại khi chạy audit.
 
 ## Việc đang dở / bước tiếp theo
-- Các commit ngày 06/12/2026 **chưa push**, chờ chủ dự án duyệt. HEAD đi trước `origin/fullstack/fieldops-production` 7 commit và trước `origin/main` 17 commit (tính cả commit cập nhật file này):
-  - `f7f4881` tách `field/integrations.py` thành package; `27922e2` E2E màn ca; `b63eb46` tách `page.tsx` màn ca.
-  - `bfc13d7` lint + test cho mobile, sửa lockfile mobile (lockfile cũ làm `npm ci` lỗi).
-  - `a5eeb66` sửa báo cáo: compose production không bật TLS cho Postgres; `918e10c` sửa cả 34 lỗ hổng từ vựng của bộ lọc.
-- Số đo 06/12/2026 (máy dev): pytest 1330 đạt, 48 bỏ qua (36 cần playwright, 12 cần PostgreSQL test), 0 xfail. E2E màn ca 21/21 (chạy riêng bằng Python có playwright). Client 34/34. ESLint web 18 cảnh báo, mobile 10. `next build` đạt. Eval offline dev/holdout giống hệt trước khi sửa bộ lọc.
+- Nhánh trên GitHub đã có các commit ngày 06/12/2026 (tới `d688ecf`, gộp `main` vào nhánh; theo `origin/fullstack/fieldops-production` lần fetch gần nhất). Các commit ngày 07/12/2026 **chưa push**, chờ chủ dự án duyệt:
+  - `c199820` bỏ module chết `deploy/production/runtime/resources.py`; `958ae00` test không còn để lại `__pycache__` trong `deploy/production`.
+  - `661ede6` commit `frontend/AGENTS.md` + `frontend/CLAUDE.md`; `2f67385` biến webhook gửi ra vào `config.py`; `c10a6e4` tách E2E màn ca; cùng commit cập nhật file này.
+- Số đo 07/12/2026 (máy dev): pytest 1332 đạt, 50 bỏ qua (36 cần playwright, 14 cần PostgreSQL test), 0 xfail; đo trên cây làm việc có cả thay đổi Medallion chưa commit của phiên khác. E2E màn ca 21/21 trước và sau khi tách (chạy riêng bằng Python có playwright). Client 34/34. Đo 06/12, chưa đo lại vì không đổi mã liên quan: ESLint web 18 cảnh báo, mobile 10; `next build` đạt; eval offline dev/holdout giống hệt trước khi sửa bộ lọc.
 - Kết nối tới Postgres/Redis trong `deploy/production` không có TLS, chỉ nằm trong mạng Docker nội bộ. Bật TLS là đổi kiến trúc, chờ chủ dự án quyết (`reports/he-thong/05` §4).
 - Ghi nhận, chưa sửa:
-  - `owned_redis` / `close_async` trong `deploy/production/runtime/resources.py`.
-  - `__pycache__` lạc trong `deploy/production/`.
-  - `frontend/AGENTS.md` do `next dev` tự sinh, chưa commit; chủ dự án quyết có giữ không.
-  - `field/integrations/outbound.py` đọc `FIELD_WEBHOOK_DEADLINE_SECONDS` ngoài `config.py` (có từ trước khi tách).
+  - 12 file trong `backend/` (không tính `scripts/`) còn đọc thẳng biến môi trường thay vì qua `config.py` (đếm 07/12/2026), ví dụ `field/push.py` (`FIELD_PUSH_INLINE`), `field/integrations/security.py` (`FIELD_WEBHOOK_ALLOW_PRIVATE`), `costs/`, `pipeline/jobs/`, `main.py`. `outbound.py` đã chuyển (07/12/2026).
   - Lỗi console React "Encountered a script tag" khi chạy `next dev`; cảnh báo `MODULE_TYPELESS_PACKAGE_JSON` của `tailwind.config.ts` khi build.
   - 10 cảnh báo React Compiler ở mobile (ref đọc trong render ở `SignaturePad`, `MapPicker`; setState trong effect): cần test và thử máy thật trước khi viết lại.
 - **Bước 9, triển khai** (`docs/TRIEN_KHAI_VA_BAO_TRI.md` §1): các mục 4–11 đều là việc của chủ dự án.
