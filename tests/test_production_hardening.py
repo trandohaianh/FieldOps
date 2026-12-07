@@ -1,6 +1,5 @@
 """Operational contracts: resource ownership, secret loading and production Compose/gateway boundaries."""
 
-import asyncio
 import shutil
 import sys
 from pathlib import Path
@@ -14,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = ROOT / "deploy/production"
 sys.path.insert(0, str(DEPLOY))
 from runtime.exec_service import load_secret_files
-from runtime.resources import close_async, owned_redis
 
 import rag.cache as cache
 
@@ -29,80 +27,12 @@ FIELDOPS_SERVICES = {
     "gateway",
     "certbot",
 }
+# Module trong deploy/production/runtime mà docker-compose.yml thật sự gọi.
+RUNTIME_MODULES = {"__init__.py", "exec_service.py"}
 
 
 def _compose():
     return yaml.safe_load((DEPLOY / "docker-compose.yml").read_text(encoding="utf-8"))
-
-
-def test_async_redis_closes_client_and_explicit_pool_on_body_error():
-    events = []
-
-    class Pool:
-        async def aclose(self):
-            events.append("pool")
-
-    class Client:
-        async def aclose(self):
-            events.append("client")
-
-    async def run():
-        with pytest.raises(ValueError):
-            async with owned_redis(
-                "redis://example", pool_factory=lambda *a, **k: Pool(), client_factory=lambda **k: Client()
-            ):
-                raise ValueError("body")
-
-    asyncio.run(run())
-    assert events == ["client", "pool"]
-
-
-def test_failed_client_construction_still_closes_pool():
-    events = []
-
-    class Pool:
-        async def aclose(self):
-            events.append("pool")
-
-    def fail(**kwargs):
-        raise RuntimeError("constructor")
-
-    async def run():
-        with pytest.raises(RuntimeError):
-            async with owned_redis("redis://example", pool_factory=lambda *a, **k: Pool(), client_factory=fail):
-                pass
-
-    asyncio.run(run())
-    assert events == ["pool"]
-
-
-def test_cleanup_failure_does_not_skip_other_resources():
-    events = []
-
-    class Pool:
-        async def aclose(self):
-            events.append("pool")
-
-    class Client:
-        async def aclose(self):
-            events.append("client")
-            raise OSError("close failed")
-
-    async def run():
-        async with owned_redis(
-            "redis://example", pool_factory=lambda *a, **k: Pool(), client_factory=lambda **k: Client()
-        ):
-            pass
-
-    asyncio.run(run())
-    assert events == ["client", "pool"]
-
-
-def test_cleanup_timeout_is_bounded():
-    async def hang():
-        await asyncio.Event().wait()
-
-    asyncio.run(close_async("fake", hang, timeout=0.001))
 
 
 def test_cache_failed_ping_closes_client_and_pool_and_has_cooldown(monkeypatch):
@@ -161,6 +91,15 @@ def test_secret_files_override_ambient_env_without_logging_values(tmp_path):
 
 def test_production_stack_runs_only_fieldops_services():
     assert set(_compose()["services"]) == FIELDOPS_SERVICES
+
+
+def test_runtime_package_holds_only_modules_the_stack_runs():
+    """runtime/ được mount vào container: module không ai gọi là mã chết đi theo ảnh chạy thật."""
+    modules = {p.name for p in (DEPLOY / "runtime").glob("*.py")}
+    assert modules == RUNTIME_MODULES
+    compose_text = (DEPLOY / "docker-compose.yml").read_text(encoding="utf-8")
+    for name in RUNTIME_MODULES - {"__init__.py"}:
+        assert f"/opt/runtime/{name}" in compose_text, name
 
 
 def test_compose_only_gateway_publishes_and_workers_are_isolated():
