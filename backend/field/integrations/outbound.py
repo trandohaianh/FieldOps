@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import threading
 import time
 import uuid
@@ -14,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+import config
 from field.integrations import security
 from field.models import FieldIntegration, FieldWebhookDelivery, ServiceCase
 
@@ -24,7 +24,7 @@ MAX_ATTEMPTS = 8
 CLAIM_LEASE = timedelta(minutes=5)
 # Hạn chót cho CẢ một lần gửi (kết nối + gửi + đọc phản hồi). Timeout của httpx tính theo từng lần
 # đọc, nên một receiver "nhỏ giọt" 1 byte/9 s giữ dispatcher mãi, quá CLAIM_LEASE thì bị gửi trùng.
-WEBHOOK_DEADLINE_SECONDS = float(os.getenv("FIELD_WEBHOOK_DEADLINE_SECONDS", "20"))
+WEBHOOK_DEADLINE_SECONDS = config.FIELD_WEBHOOK_DEADLINE_SECONDS
 MAX_RESPONSE_BYTES = 4096
 
 
@@ -200,7 +200,7 @@ _kick_lock = threading.Lock()
 
 def kick() -> None:
     """Gửi ngay (luồng nền) thay vì đợi worker pipeline quét 30 giây/lần."""
-    if os.getenv("FIELD_WEBHOOK_INLINE", "1").lower() in ("0", "false", "no"):
+    if not config.FIELD_WEBHOOK_INLINE:
         return
     if not _kick_lock.acquire(blocking=False):
         return

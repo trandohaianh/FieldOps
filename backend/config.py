@@ -146,6 +146,12 @@ EXPO_PUSH_URL: str = os.getenv("EXPO_PUSH_URL", "https://exp.host/--/api/v2/push
 EXPO_ACCESS_TOKEN: str = os.getenv("EXPO_ACCESS_TOKEN", "").strip()
 FIELD_TZ_OFFSET_MINUTES: int = int(os.getenv("FIELD_TZ_OFFSET_MINUTES", "420"))
 
+# Webhook gửi ra CRM/NMS (field/integrations/outbound.py). Hạn tổng cho một lần gửi, tính cả DNS,
+# kết nối và đọc phản hồi. FIELD_WEBHOOK_INLINE=0: không gửi ngay trong tiến trình API, chỉ để
+# worker pipeline quét hàng đợi (30 giây/lần).
+FIELD_WEBHOOK_DEADLINE_SECONDS: float = float(os.getenv("FIELD_WEBHOOK_DEADLINE_SECONDS", "20"))
+FIELD_WEBHOOK_INLINE: bool = _env_on("FIELD_WEBHOOK_INLINE")
+
 # Bước 7 (P1): phiên bản Chính sách quyền riêng tư (frontend/app/privacy + mobile). Đổi nội dung
 # chính sách thì tăng phiên bản: người dùng cũ phải đồng ý lại khi mở app.
 PRIVACY_POLICY_VERSION: str = "2026-11-23"

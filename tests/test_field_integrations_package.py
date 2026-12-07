@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import importlib
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -125,3 +126,56 @@ def test_tests_patch_integration_names_where_the_code_reads_them():
         "Vá tên trên field.integrations không có hiệu lực với code trong package; "
         f"hãy vá ở module định nghĩa (field.integrations.<{'|'.join(SUBMODULES)}>): {offenders}"
     )
+
+
+# --- Cấu hình: mọi biến môi trường đọc trong backend/config.py (CLAUDE.md, quy tắc code) ---
+
+ROOT = Path(__file__).resolve().parents[1]
+WEBHOOK_SETTINGS = ("FIELD_WEBHOOK_DEADLINE_SECONDS", "FIELD_WEBHOOK_INLINE")
+
+
+def test_outbound_reads_settings_from_config_not_the_environment():
+    from field.integrations import outbound
+
+    source = Path(outbound.__file__).read_text(encoding="utf-8")
+    assert "os.getenv" not in source and "os.environ" not in source
+
+
+def test_webhook_deadline_comes_from_config():
+    import config
+    from field.integrations import outbound
+
+    assert outbound.WEBHOOK_DEADLINE_SECONDS == config.FIELD_WEBHOOK_DEADLINE_SECONDS
+
+
+def test_kick_follows_the_inline_flag_in_config(monkeypatch):
+    import threading
+
+    from field.integrations import outbound
+
+    started = []
+
+    class FakeThread:
+        def __init__(self, target, name, daemon):
+            started.append(name)
+
+        def start(self):
+            pass  # Không chạy luồng thật: kick() sẽ mở CSDL.
+
+    monkeypatch.setattr(outbound, "threading", SimpleNamespace(Thread=FakeThread, Lock=threading.Lock))
+    monkeypatch.setattr("config.FIELD_WEBHOOK_INLINE", False)
+    outbound.kick()
+    assert started == []
+    monkeypatch.setattr("config.FIELD_WEBHOOK_INLINE", True)
+    try:
+        outbound.kick()
+    finally:
+        if outbound._kick_lock.locked():
+            outbound._kick_lock.release()  # Luồng giả không chạy nên không tự nhả khoá.
+    assert started == ["webhook-kick"]
+
+
+def test_env_example_lists_the_webhook_settings():
+    text = (ROOT / ".env.example").read_text(encoding="utf-8")
+    for name in WEBHOOK_SETTINGS:
+        assert f"\n{name}=" in text, name

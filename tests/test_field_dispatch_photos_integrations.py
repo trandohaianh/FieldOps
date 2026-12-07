@@ -28,7 +28,7 @@ from field.router import router as field_router
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr("config.FIELD_PHOTO_DIR", tmp_path / "photos")
     monkeypatch.setattr("config.API_PUBLIC_URL", "http://testserver")
-    monkeypatch.setenv("FIELD_WEBHOOK_INLINE", "0")
+    monkeypatch.setattr("config.FIELD_WEBHOOK_INLINE", False)
     monkeypatch.setenv("FIELD_PUSH_INLINE", "0")
     monkeypatch.setenv("FIELD_WEBHOOK_ALLOW_PRIVATE", "1")
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
