@@ -1,5 +1,6 @@
 """Operational contracts: resource ownership, secret loading and production Compose/gateway boundaries."""
 
+import importlib
 import shutil
 import sys
 from pathlib import Path
@@ -9,12 +10,25 @@ from unittest.mock import Mock
 import pytest
 import yaml
 
+import rag.cache as cache
+
 ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = ROOT / "deploy/production"
-sys.path.insert(0, str(DEPLOY))
-from runtime.exec_service import load_secret_files
 
-import rag.cache as cache
+
+def _import_deploy(name, root=DEPLOY):
+    """Import module trong deploy/production mà không ghi __pycache__ cạnh mã được mount vào container."""
+    old_flag = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(root))
+    try:
+        return importlib.import_module(name)
+    finally:
+        sys.path.remove(str(root))
+        sys.dont_write_bytecode = old_flag
+
+
+load_secret_files = _import_deploy("runtime.exec_service").load_secret_files
 
 # Stack production chỉ chạy FieldOps. Thêm dịch vụ mới thì sửa danh sách này có chủ đích.
 FIELDOPS_SERVICES = {
@@ -93,6 +107,18 @@ def test_production_stack_runs_only_fieldops_services():
     assert set(_compose()["services"]) == FIELDOPS_SERVICES
 
 
+def test_importing_deploy_modules_leaves_no_bytecode_next_to_them(tmp_path, monkeypatch):
+    """Chạy pytest thiếu -B từng để lại __pycache__ trong runtime/, thư mục được mount vào container."""
+    (tmp_path / "pyc_probe_mod.py").write_text("VALUE = 1\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "dont_write_bytecode", False)
+    try:
+        assert _import_deploy("pyc_probe_mod", root=tmp_path).VALUE == 1
+    finally:
+        sys.modules.pop("pyc_probe_mod", None)
+    assert not (tmp_path / "__pycache__").exists()
+    assert sys.dont_write_bytecode is False and str(tmp_path) not in sys.path
+
+
 def test_runtime_package_holds_only_modules_the_stack_runs():
     """runtime/ được mount vào container: module không ai gọi là mã chết đi theo ảnh chạy thật."""
     modules = {p.name for p in (DEPLOY / "runtime").glob("*.py")}
@@ -124,8 +150,7 @@ def test_every_service_drops_privileges_and_only_the_database_has_a_writable_roo
 
 def test_bootstrap_generates_exactly_the_secret_files_the_stack_declares(tmp_path):
     """Thiếu file thì stack không lên; thừa file là bí mật sinh ra mà không dịch vụ nào dùng."""
-    import bootstrap_local
-
+    bootstrap_local = _import_deploy("bootstrap_local")
     shutil.copy(DEPLOY / ".env.example", tmp_path / ".env.example")
     bootstrap_local.bootstrap(tmp_path)
     c = _compose()
