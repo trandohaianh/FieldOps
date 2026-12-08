@@ -17,6 +17,7 @@ from field import models as field_models  # noqa: F401
 from field.router import router as field_router
 from rag.cache import cache_key_retrieve
 from rag.ingest import _collection_name
+from test_query_quota import deferred_plan
 
 
 @pytest.fixture
@@ -205,6 +206,7 @@ def test_assistant_uses_workspace_knowledge(monkeypatch, field_client):
         return "Kiểm tra đầu nối quang.", ["SOP.pdf"]
 
     monkeypatch.setattr("rag.chain.answer_rag_once", fake_answer)
+    monkeypatch.setattr("rag.chain.plan_rag_answer", deferred_plan)
     response = client.post(
         f"/field/cases/{case_id}/assist",
         json={"question": "Tôi nên kiểm tra gì?"},
@@ -216,6 +218,7 @@ def test_assistant_uses_workspace_knowledge(monkeypatch, field_client):
         "sources": ["SOP.pdf"],
         "evidence": [],
         "citation_audit": None,
+        "answer_tier": "llm",
     }
     assert called["user_id"] == 1
     assert called["workspace_id"] == workspace["id"]

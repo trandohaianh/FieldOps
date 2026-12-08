@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import UploadZone from "@/components/UploadZone";
 import api, { getDocLineage, type DocItem, type LineageMap } from "@/lib/api";
+import { fadeUp } from "@/components/lively";
 
 export default function DocsPage() {
   const [docs, setDocs] = useState<DocItem[]>([]);
@@ -28,8 +29,8 @@ export default function DocsPage() {
 
   return (
     <div className="h-full overflow-y-auto p-4 md:p-6 space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold">Tài liệu cá nhân</h1>
+      <div className="fo-fade-up">
+        <h1 className="fo-title-accent text-xl font-semibold">Tài liệu cá nhân</h1>
         <p className="text-sm text-muted-foreground mt-1">
           PDF, DOCX, TXT và <strong className="text-foreground">ảnh</strong> (PNG/JPG) — chữ trong ảnh được đọc tự động
         </p>
@@ -40,7 +41,8 @@ export default function DocsPage() {
           ghi "Tài liệu của đội" nên SOP upload ở đây không bao giờ tới được trợ lý ca. */}
       <div
         role="note"
-        className="rounded-lg border border-amber-300/60 bg-amber-50 dark:bg-amber-950/30 p-4 text-sm max-w-3xl"
+        style={fadeUp(1).style}
+        className="fo-fade-up rounded-lg border border-amber-300/60 bg-amber-50 dark:bg-amber-950/30 p-4 text-sm max-w-3xl"
       >
         <p className="font-medium text-amber-900 dark:text-amber-200">Tài liệu ở đây chỉ dành cho bạn</p>
         <p className="text-amber-900/80 dark:text-amber-200/80 mt-1">
@@ -53,7 +55,10 @@ export default function DocsPage() {
         </p>
       </div>
 
-      <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm space-y-2 max-w-3xl">
+      <div
+        className="fo-fade-up rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm space-y-2 max-w-3xl"
+        style={fadeUp(2).style}
+      >
         <p className="font-medium text-primary">📷 Đọc chữ từ ảnh (OCR)</p>
         <p className="text-muted-foreground">
           Kéo thả hoặc chọn file <strong>PNG, JPG, JPEG, WebP, GIF</strong> — hệ thống dùng Gemini đọc chữ trong ảnh,
@@ -61,7 +66,9 @@ export default function DocsPage() {
         </p>
       </div>
 
-      <UploadZone docs={docs} onRefresh={load} lineage={lineage} />
+      <div className="fo-fade-up" style={fadeUp(3).style}>
+        <UploadZone docs={docs} onRefresh={load} lineage={lineage} />
+      </div>
     </div>
   );
 }

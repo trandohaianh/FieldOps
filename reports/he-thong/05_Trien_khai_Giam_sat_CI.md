@@ -17,7 +17,7 @@
 | Biến thể | Thành phần | Dùng khi |
 |---|---|---|
 | `deploy/cloud` | Caddy (TLS tự động) → `api` (uvicorn), `web` (Next standalone), `pipeline` (scheduler), Prometheus/Grafana; một volume `fieldops_data` dùng chung | Một VM (Oracle Ampere), triển khai qua `deploy.sh` từ GitHub Actions |
-| `deploy/production` | Gateway nginx, Postgres TLS, Redis ACL, secrets qua `_FILE` | Topology nhiều dịch vụ chạy cục bộ hoặc on-premise |
+| `deploy/production` | Gateway nginx (TLS ở cổng vào), Postgres và Redis trong mạng Docker nội bộ (kết nối không TLS, xem §4), Redis ACL, secrets qua `_FILE` | Topology nhiều dịch vụ chạy cục bộ hoặc on-premise |
 | `render.yaml` / `railway.toml` | API (Docker) cùng Postgres được quản lý | PaaS dùng thử |
 
 ---
@@ -62,7 +62,7 @@ Thiếu `APP_ENV` thì API chạy ở chế độ dev: `/metrics` mở công kha
   - `docker compose config`;
   - frontend: typecheck, build và `npm audit`;
   - client-state test;
-  - mobile: `tsc`;
+  - mobile: ESLint (tối đa 10 cảnh báo), `tsc` và test client bằng TypeScript của mobile (thêm 06/12/2026);
   - build image đa kiến trúc.
 - **Bước "Validate docker compose" (F2, đã sửa):** chạy `python -B deploy/production/bootstrap_local.py` trước `docker compose config`. File `docker-compose.yml` gốc `include` tới `deploy/production/.env`, file này bị gitignore và cần secret do bootstrap sinh ra, nên trước đây job này **luôn đỏ** trên checkout sạch.
 
@@ -83,6 +83,11 @@ Thiếu `APP_ENV` thì API chạy ở chế độ dev: `/metrics` mở công kha
 ## 4. Hạn chế còn lại
 
 - **Hai cấu hình edge (đã có chốt chặn ở vòng 4):** `tests/test_edge_config_parity.py` so khớp header nền, Permissions-Policy, chính sách khung `/embed` và việc tắt buffer SSE giữa Caddy và nginx. Lần so khớp đầu tiên phát hiện nginx gửi `geolocation=()`, chặn nút "lấy vị trí hiện tại" của màn điều phối. Đã sửa: cả hai gửi `camera=(self), geolocation=(self)`.
+- **Kết nối tới Postgres và Redis không mã hoá (kiểm lại 06/12/2026):**
+  - `deploy/production/docker-compose.yml` không bật `ssl` cho `postgres-rag`: không có `-c ssl=on`, không gắn chứng chỉ. `postgres-init.sh` chỉ tạo user `rag_app` và CSDL `rag`.
+  - Chuỗi kết nối do `bootstrap_local.py` sinh (`postgresql+psycopg2://…@postgres-rag:5432/rag`) không có `sslmode`; Redis dùng `redis://`.
+  - Bảo đảm: hai dịch vụ chỉ nằm trong mạng `rag_data_net` (`internal: true`) trên một máy, không publish cổng ra ngoài.
+  - Không bảo đảm: mã hoá trên đường truyền. Nếu tách CSDL sang máy khác thì phải bật TLS trước; đó là đổi kiến trúc, chờ chủ dự án quyết.
 - **Chưa chạy được cục bộ:** Caddy thật, promtool và Docker daemon. Sau khi deploy, nên kiểm bằng:
 
   ```bash

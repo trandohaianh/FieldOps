@@ -14,6 +14,7 @@ import os
 import shutil
 import sqlite3
 import tarfile
+from contextlib import closing
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
@@ -208,7 +209,7 @@ def retention(db: Session, *, keep_days: int | None = None, **_) -> tuple[int, d
     deleted = db.query(LlmUsageEvent).filter(LlmUsageEvent.created_at < cutoff).delete(synchronize_session=False)
     db.commit()
     from field.geocode import purge_expired as purge_geocode_cache
-    from field.integrations import purge_old_records
+    from field.integrations.retention import purge_old_records
     from field.photos import purge_expired_photos
     from field.push import purge_old as purge_push_outbox
 
@@ -216,6 +217,10 @@ def retention(db: Session, *, keep_days: int | None = None, **_) -> tuple[int, d
     integration = purge_old_records(db)
     geocode_cache = purge_geocode_cache(db)
     push_outbox = purge_push_outbox(db)
+    from rag.answer_cache import purge_expired as purge_answer_cache
+
+    answer_cache = purge_answer_cache(db)  # cache câu trả lời quá TTL (mặc định 7 ngày)
+    db.commit()
     return (
         int(deleted) + photos,
         {
@@ -225,6 +230,7 @@ def retention(db: Session, *, keep_days: int | None = None, **_) -> tuple[int, d
             "field_photos_deleted": photos,
             "geocode_cache_deleted": geocode_cache,
             "push_outbox_deleted": push_outbox,
+            "answer_cache_deleted": answer_cache,
             **integration,
         },
         "ok",
@@ -243,8 +249,9 @@ def backup(db: Session, *, keep: int | None = None, **_) -> tuple[int, dict, str
     if DATABASE_URL.startswith("sqlite:///"):
         source = DATABASE_URL.removeprefix("sqlite:///")
         dest = target / f"app-{stamp}.db"
-        # Online backup: nhất quán kể cả khi app đang ghi.
-        with sqlite3.connect(source) as src, sqlite3.connect(dest) as dst:
+        # Online backup: nhất quán kể cả khi app đang ghi. `with connect()` chỉ commit, không đóng:
+        # phải đóng hẳn, nếu không app.db còn bị giữ mở tới khi GC (Windows: khoá file khi restore).
+        with closing(sqlite3.connect(source)) as src, closing(sqlite3.connect(dest)) as dst:
             src.backup(dst)
         made.append(dest.name)
     if CHROMA_DIR.exists():

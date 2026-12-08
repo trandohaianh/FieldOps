@@ -15,7 +15,7 @@
 | 6 | Header bảo mật, không lộ chi tiết lỗi | ✅ | `backend/security_headers.py`, trang lỗi tiếng Việt |
 | 7 | Phân quyền theo đội: người ngoài đội nhận 404; thợ không sửa thông tin ca hay giao ca cho người khác | ✅ | `_case_for_user`, `_require_case_edit_rights` trong `backend/field/router.py`; test quyền của M3, M12–M15 |
 | 8 | Ảnh hiện trường: xoá GPS/EXIF, chỉ xem qua link có hạn 15 phút, lưu ngoài thư mục web | ✅ | `backend/field/photos.py`, M8 |
-| 9 | Webhook CRM: chữ ký HMAC + dấu thời gian, chống gửi lặp; gọi ra ngoài có chặn SSRF | ✅ | `sign()`, `validate_outbound_url()` trong `backend/field/integrations.py`, M9 |
+| 9 | Webhook CRM: chữ ký HMAC + dấu thời gian, chống gửi lặp; gọi ra ngoài có chặn SSRF | ✅ | `sign()`, `validate_outbound_url()` trong `backend/field/integrations/security.py`, M9 |
 | 10 | Thao tác offline gửi lại chỉ áp dụng đúng 1 lần | ✅ | `_claim_client_action`, M4–M5 |
 | 11 | Trần chi phí AI theo ngày | ✅ | `backend/costs/budget.py`, M10 |
 | 12 | Gửi ra bên ngoài tối thiểu: Nominatim chỉ nhận địa chỉ; thông báo đẩy chỉ có số ca và giờ | ✅ | M13 (`geocode.py`), M15 (`push.py`, có test kiểm tra không lộ tên khách) |

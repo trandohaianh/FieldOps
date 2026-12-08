@@ -69,6 +69,10 @@ def deactivate_account(db: Session, user_id: int, actor_id: int) -> None:
         db.execute(delete(ApiKey).where(ApiKey.user_id == user_id))
         db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user_id))
         db.execute(delete(FieldWorkspaceMember).where(FieldWorkspaceMember.user_id == user_id))
+        # Câu trả lời AI đã lưu (tầng cache) sinh từ tài liệu cá nhân của người này.
+        from rag.answer_cache import purge_scope
+
+        purge_scope(db, f"user_{user_id}")
         # Ca mới từ CRM/NMS không được tự giao cho người đã rời mọi đội.
         db.execute(
             update(FieldIntegration)

@@ -26,7 +26,7 @@
 Python 3.11–3.12 và Node phù hợp lockfile; mobile Expo 57 cần Node 22.13+.
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B -m pytest tests/ -q -p no:cacheprovider
+.\backend\.venv\Scripts\python.exe -B -m pytest tests/ -q -p no:cacheprovider
 node --test tests/client_state.test.cjs
 ```
 
@@ -73,7 +73,7 @@ Frontend cần chạy thêm npm run build khi xác minh bản phát hành. Các 
 ### Benchmark FieldOps offline
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/run_eval_benchmark.py --offline --output fieldops_eval_results.json --fail-on-regression
+.\backend\.venv\Scripts\python.exe -B backend/scripts/run_eval_benchmark.py --offline --output fieldops_eval_results.json --fail-on-regression
 ```
 
 Fixture backend/evaluation/fieldops-v1.json có 16 tình huống tổng hợp, gồm 13 ca có bằng chứng và 3 ca không có bằng chứng. Báo cáo ghi dataset/code fingerprint, phiên bản runtime, planned/completed/failed và Recall@k/MRR.
@@ -91,7 +91,7 @@ Fixture backend/evaluation/fieldops-v1.json có 16 tình huống tổng hợp, g
 - CI được cấu hình kiểm tra Python 3.11 và 3.12; Docker dùng 3.12. Ràng buộc NumPy hiện tại chưa hỗ trợ Python 3.13+. Kiểm chứng tương thích không thay thế audit lỗ hổng dependency.
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/check_dependencies.py
+.\backend\.venv\Scripts\python.exe -B backend/scripts/check_dependencies.py
 ```
 
 ### Migration ứng dụng
@@ -112,7 +112,7 @@ CI cấu hình PostgreSQL service riêng. Khi chạy integration test cục bộ
 - Mặc định chỉ validate offline, không import cấu hình/provider hoặc truy xuất index:
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/run_rag_evaluation.py --mode validate-only
+.\backend\.venv\Scripts\python.exe -B backend/scripts/run_rag_evaluation.py --mode validate-only
 ```
 
 - Khi đã có dữ liệu được xác nhận, dùng `--dataset evaluation.local/pilot.json --mode retrieval --allow-external-calls --output rag_eval_results.pilot.json`. Embedding và rerank theo cấu hình có thể phát sinh phí; chưa chạy các lời gọi này trong đợt nâng cấp.
@@ -140,7 +140,7 @@ Windows/Python 3.12.4 trong venv mới: 272 test backend qua, gồm 10 PostgreSQ
 
 Backend còn 4 advisory Chroma chưa có bản sửa. Mobile lần audit thành công sau cập nhật còn 15 package high, quy về 2 advisory gốc braces/node-forge; không còn critical. Không ignore advisory hoặc hạ Expo bằng audit fix --force. Chi tiết phiên bản, bằng chứng, giới hạn audit và việc cần làm trước phát hành ở [DEPENDENCY-SECURITY.md](DEPENDENCY-SECURITY.md).
 
-Các lệnh kiểm tra trong tài liệu hiện trỏ venv Đợt 4 tại backend/.pytest_security_runtime_tmp/.venv; số liệu ở phần Đợt 3 là kết quả lịch sử. Cần môi trường mới khi triển khai để không giữ python-jose/ecdsa tồn dư.
+Các lệnh kiểm tra trong tài liệu hiện trỏ venv ứng dụng `backend\.venv` (tạo bằng `pip install -r backend/requirements.txt` như `CHAY.bat` và CI); venv Đợt 4 `backend/.pytest_security_runtime_tmp/.venv` không còn (cập nhật 05/12/2026). Số liệu ở phần Đợt 3 là kết quả lịch sử. Cần môi trường mới khi triển khai để không giữ python-jose/ecdsa tồn dư.
 
 Lockfile mobile cuối đã được đối chiếu trực tiếp với API advisory chính thức của npm (457 tên package): còn 2 advisory gốc. Các lần CLI audit sau khi khóa expo-font bị timeout; số 15 package ở trên là lần CLI thành công ngay trước bước khóa font. Chi tiết phương pháp và hash bằng chứng ở docs/audit-summary.json.
 

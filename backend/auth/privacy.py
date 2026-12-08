@@ -227,6 +227,9 @@ def _delete_workspace(db: Session, workspace_id: int) -> None:
         delete(FieldWorkspace).where(FieldWorkspace.id == workspace_id),
     ):
         db.execute(statement.execution_options(synchronize_session=False))
+    from rag.answer_cache import purge_scope
+
+    purge_scope(db, f"workspace_{workspace_id}")  # câu trả lời AI đã lưu từ tài liệu của đội
 
 
 def _cleanup_files(user_id: int, workspace_ids: list[int]) -> bool:

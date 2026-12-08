@@ -116,6 +116,8 @@ export type CitationAudit = {
   semantic_support_verified: boolean;
 };
 export type EvidenceBundle = { evidence?: Evidence[]; citation_audit?: CitationAudit | null };
+/** Tầng đã trả lời (backend/rag/answer_tiers.py). Chỉ "llm" gọi mô hình AI và tính vào hạn mức ngày. */
+export type AnswerTier = "cache" | "docs" | "llm" | "refused" | "blocked";
 export type Conversation = { id: number; title: string; created_at: string };
 export type Message = EvidenceBundle & {
   id: number;
@@ -125,6 +127,7 @@ export type Message = EvidenceBundle & {
   rating: number | null;
   eval_faithfulness: number | null;
   eval_relevancy: number | null;
+  answer_tier?: AnswerTier | null;
   created_at: string;
 };
 export type DocItem = { name: string; chunks: number; uploaded_at: string | null };
@@ -328,7 +331,15 @@ export async function streamChat(
   question: string,
   callbacks: {
     onToken: (t: string) => void;
-    onDone: (sources: string[], messageId: number | null, evidence?: Evidence[], audit?: CitationAudit | null) => void;
+    /** Bộ lọc an toàn thay TOÀN BỘ câu trả lời đã hiện bằng thông báo này. */
+    onReplace?: (text: string) => void;
+    onDone: (
+      sources: string[],
+      messageId: number | null,
+      evidence?: Evidence[],
+      audit?: CitationAudit | null,
+      tier?: AnswerTier | null,
+    ) => void;
     onError: (e: string) => void;
   },
   source?: string | null,
@@ -367,12 +378,14 @@ export async function streamChat(
           return;
         }
         if (data.token) callbacks.onToken(data.token);
+        if (typeof data.replace === "string") callbacks.onReplace?.(data.replace);
         if (data.done)
           callbacks.onDone(
             data.sources ?? [],
             data.message_id ?? null,
             data.evidence ?? [],
             data.citation_audit ?? null,
+            data.answer_tier ?? null,
           );
       } catch {
         /* skip */

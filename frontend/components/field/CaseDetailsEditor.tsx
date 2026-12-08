@@ -108,7 +108,7 @@ export default function CaseDetailsEditor({ item, onSaved, queue }: Props) {
 
   return (
     <div className="rounded-xl border border-slate-200 p-4">
-      <h3 className="text-sm font-semibold text-slate-900">Sửa thông tin ca</h3>
+      <h3 className="text-sm font-semibold text-slate-900">Thông tin ca</h3>
       <p className="mt-1 text-[11px] text-slate-500">
         Mỗi lần lưu được ghi vào nhật ký ca. Đổi địa chỉ sẽ xoá toạ độ cũ — nhập lại toạ độ ở mục Điều phối.
       </p>

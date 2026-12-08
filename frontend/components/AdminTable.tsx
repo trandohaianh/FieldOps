@@ -1,9 +1,10 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { Activity, FileText, MessagesSquare, Trash2, Users } from "lucide-react";
 import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState, StatCard } from "@/components/lively";
 
 export type AdminUser = {
   id: number;
@@ -21,24 +22,29 @@ export type AdminStats = {
   queries_today: number;
 };
 
-export function StatsCards({ stats }: { stats: AdminStats }) {
+export function StatsCards({ stats, dailyLimit }: { stats: AdminStats; dailyLimit?: number }) {
+  const today = stats.queries_today;
+  const nearLimit = dailyLimit ? today / dailyLimit >= 0.9 : false;
   const cards = [
-    { label: "Tổng users", value: stats.total_users },
-    { label: "Tổng tài liệu", value: stats.total_docs },
-    { label: "Tổng tin nhắn", value: stats.total_messages },
-    { label: "Truy vấn hôm nay", value: stats.queries_today },
+    { label: "Tổng users", value: stats.total_users, icon: Users, tone: "brand" as const },
+    { label: "Tổng tài liệu", value: stats.total_docs, icon: FileText, tone: "brand-2" as const },
+    { label: "Tổng tin nhắn", value: stats.total_messages, icon: MessagesSquare, tone: "brand-3" as const },
   ];
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      {cards.map((c) => (
-        <div
-          key={c.label}
-          className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs hover:shadow-md transition-shadow"
-        >
-          <p className="text-sm text-muted-foreground">{c.label}</p>
-          <p className="text-2xl font-bold mt-1">{c.value}</p>
-        </div>
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      {cards.map((c, i) => (
+        <StatCard key={c.label} index={i} label={c.label} value={c.value} icon={c.icon} tone={c.tone} />
       ))}
+      <StatCard
+        index={3}
+        label="Truy vấn hôm nay"
+        value={today}
+        icon={Activity}
+        tone={nearLimit ? "attention" : "brand"}
+        progress={dailyLimit ? today / dailyLimit : undefined}
+        progressLabel="Truy vấn hôm nay so với hạn mức"
+        hint={dailyLimit ? `Hạn mức ${dailyLimit}/ngày` : undefined}
+      />
     </div>
   );
 }
@@ -67,7 +73,9 @@ export function UsersTable({ users, onRefresh }: { users: AdminUser[]; onRefresh
           {users.length === 0 && (
             <tr>
               <td colSpan={6} className="p-4 text-center text-muted-foreground">
-                Không có dữ liệu người dùng
+                <EmptyState art="inbox" compact>
+                  Không có dữ liệu người dùng
+                </EmptyState>
               </td>
             </tr>
           )}

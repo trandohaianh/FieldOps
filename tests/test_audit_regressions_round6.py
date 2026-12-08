@@ -24,6 +24,7 @@ from auth.service import decode_access_token, hash_password
 from costs import models as cost_models
 from field import integrations
 from field import models as field_models
+from field.integrations import outbound
 from test_auth_providers import client, db_factory  # noqa: F401
 from test_query_quota import quota_client, quota_db  # noqa: F401
 
@@ -124,13 +125,14 @@ def _trickling_server(stop: threading.Event) -> int:
 
 
 def test_slow_loris_receiver_cannot_hold_the_dispatcher(monkeypatch):
-    monkeypatch.setattr(integrations, "WEBHOOK_DEADLINE_SECONDS", 1.0)
+    # Vá ở module định nghĩa: _DeadlineClient đọc hằng số này trong field.integrations.outbound.
+    monkeypatch.setattr(outbound, "WEBHOOK_DEADLINE_SECONDS", 1.0)
     stop = threading.Event()
     port = _trickling_server(stop)
     started = time.monotonic()
     try:
         with pytest.raises((asyncio.TimeoutError, TimeoutError)):
-            integrations._DeadlineClient().post(f"http://127.0.0.1:{port}/hook", b"{}", {})
+            outbound._DeadlineClient().post(f"http://127.0.0.1:{port}/hook", b"{}", {})
     finally:
         stop.set()
     assert time.monotonic() - started < 5

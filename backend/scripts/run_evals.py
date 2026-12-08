@@ -47,7 +47,17 @@ def expert_review_status(dataset_path: Path) -> dict:
     return {"holdout_cases": len(holdout), "expert_reviewed": len(reviewed), "target": 100}
 
 
+def _safe_console() -> None:
+    """stdout bị pipe trên Windows mặc định là cp1252: in tiếng Việt sẽ UnicodeEncodeError và làm
+    lượt eval (đã chạy xong) thoát mã 1. Giữ nguyên encoding để tiến trình cha giải mã được, chỉ
+    thay ký tự không biểu diễn được."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+
+
 def main(argv=None) -> int:
+    _safe_console()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--mode", choices=["offline", "live"], default="offline")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)

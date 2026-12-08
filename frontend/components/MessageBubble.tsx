@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import LineageBadge from "@/components/LineageBadge";
 import EvidencePanel from "@/components/EvidencePanel";
-import api, { type EvidenceBundle } from "@/lib/api";
+import AnswerTierBadge from "@/components/AnswerTierBadge";
+import api, { type AnswerTier, type EvidenceBundle } from "@/lib/api";
 import type { LineageMap } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +21,7 @@ export type ChatMessage = EvidenceBundle & {
   rating?: number | null;
   eval_faithfulness?: number | null;
   eval_relevancy?: number | null;
+  answer_tier?: AnswerTier | null;
 };
 
 function scoreColor(score: number) {
@@ -55,6 +57,10 @@ export default function MessageBubble({ message, onRate, lineage = {}, convId }:
             <span className="h-2 w-2 rounded-full bg-muted-foreground animate-bounce [animation-delay:-0.15s]" />
             <span className="h-2 w-2 rounded-full bg-muted-foreground animate-bounce" />
           </div>
+        )}
+
+        {!isUser && !message.streaming && message.answer_tier && (
+          <AnswerTierBadge tier={message.answer_tier} className="mb-1.5" />
         )}
 
         {message.content && (

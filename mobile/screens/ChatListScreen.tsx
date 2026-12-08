@@ -87,7 +87,7 @@ export default function ChatListScreen({ navigation }: any) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>Chưa có hội thoại nào — bấm "Chat mới" để bắt đầu</Text>
+            <Text style={styles.emptyText}>Chưa có hội thoại nào — bấm &quot;Chat mới&quot; để bắt đầu</Text>
           </View>
         }
         renderItem={({ item }) => (

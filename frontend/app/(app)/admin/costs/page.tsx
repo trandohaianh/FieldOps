@@ -2,9 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2 } from "lucide-react";
+import { CalendarRange, Coins, Cpu, ReceiptText, Trash2 } from "lucide-react";
 import api, { getApiErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import {
+  Bone,
+  EmptyState,
+  PageSkeleton,
+  SkeletonRegion,
+  StatCard,
+  StatCardsSkeleton,
+  fadeUp,
+} from "@/components/lively";
 
 type Breakdown = { cost_usd: number; input_tokens: number; output_tokens: number; requests: number };
 type DayPoint = Breakdown & { date: string };
@@ -63,16 +72,6 @@ function tokens(value: number): string {
   return String(value);
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">{value}</p>
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
-    </div>
-  );
-}
-
 /** Cột bo tròn 4px ở đầu dữ liệu, chân cột vuông trên trục. */
 function roundedTop(x: number, y: number, w: number, h: number): string {
   const r = Math.min(4, w / 2, h);
@@ -123,7 +122,10 @@ function DailyChart({ days }: { days: DayPoint[] }) {
                 {/* vùng hover rộng hơn cột */}
                 <rect x={pad.left + i * slot} y={pad.top} width={slot} height={innerH} fill="transparent" />
                 {h > 0 && (
-                  <path d={roundedTop(x, y, barW, h)} fill={hover === i ? "hsl(243 75% 48%)" : "hsl(243 75% 59%)"} />
+                  <path
+                    d={roundedTop(x, y, barW, h)}
+                    fill={hover === i ? "hsl(var(--brand-to))" : "hsl(var(--primary))"}
+                  />
                 )}
                 {(i === 0 || i === days.length - 1 || i === Math.floor(days.length / 2)) && (
                   <text
@@ -174,10 +176,12 @@ function BreakdownTable<T extends Breakdown>({
 }) {
   const total = rows.reduce((s, r) => s + r.cost_usd, 0);
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+    <div className="fo-hover-lift rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
       <h3 className="mb-3 text-sm font-medium text-slate-900">{label}</h3>
       {rows.length === 0 ? (
-        <p className="text-sm text-slate-500">Chưa có dữ liệu.</p>
+        <EmptyState art="chart" compact>
+          Chưa có dữ liệu.
+        </EmptyState>
       ) : (
         <table className="w-full text-sm">
           <thead>
@@ -303,7 +307,7 @@ export default function CostsPage() {
   }, [data]);
 
   if (loading || !user || user.role !== "admin") {
-    return <div className="p-6 text-sm text-muted-foreground">Đang tải...</div>;
+    return <PageSkeleton label="Đang tải..." />;
   }
 
   async function removeInfra(id: number) {
@@ -313,9 +317,9 @@ export default function CostsPage() {
 
   return (
     <div className="h-full space-y-6 overflow-y-auto p-4 md:p-6">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="fo-fade-up flex flex-wrap items-center gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Chi phí AI & hạ tầng</h1>
+          <h1 className="fo-title-accent text-xl font-semibold">Chi phí AI & hạ tầng</h1>
           {data && (
             <p className="mt-1 text-xs text-slate-500">
               {data.billing_tier === "free"
@@ -340,34 +344,58 @@ export default function CostsPage() {
       </div>
 
       {error && <p className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-      {!data && !error && <p className="text-sm text-slate-500">Đang tải số liệu...</p>}
+      {!data && !error && (
+        <SkeletonRegion label="Đang tải số liệu..." className="space-y-4">
+          <StatCardsSkeleton className="grid-cols-1 sm:grid-cols-2" />
+          <Bone className="h-56 w-full rounded-xl" />
+        </SkeletonRegion>
+      )}
 
       {data && (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat
+            <StatCard
+              index={0}
+              icon={Coins}
+              tone="brand"
               label={`Chi phí AI ${days} ngày`}
-              value={usd(data.totals.llm_usd)}
+              value={data.totals.llm_usd}
+              format={usd}
               hint={`${data.totals.requests} lượt gọi model`}
             />
-            <Stat
+            <StatCard
+              index={1}
+              icon={ReceiptText}
+              tone="brand-2"
               label="Chi phí / câu trả lời"
-              value={usd(data.totals.cost_per_answer_usd)}
+              value={data.totals.cost_per_answer_usd}
+              format={usd}
               hint={`${data.totals.answer_requests} câu trả lời`}
             />
-            <Stat
+            <StatCard
+              index={2}
+              icon={Cpu}
+              tone="brand-3"
               label="Token đã dùng"
-              value={tokens(data.totals.input_tokens + data.totals.output_tokens)}
+              value={data.totals.input_tokens + data.totals.output_tokens}
+              format={(n) => tokens(Math.round(n))}
               hint={`${tokens(data.totals.input_tokens)} vào · ${tokens(data.totals.output_tokens)} ra`}
             />
-            <Stat
+            <StatCard
+              index={3}
+              icon={CalendarRange}
+              tone="brand"
               label={`Dự kiến tháng ${data.month.month}`}
-              value={usd(data.month.total_projected_usd)}
+              value={data.month.total_projected_usd}
+              format={usd}
               hint={`AI ${usd(data.month.llm_projected_usd)} + hạ tầng ${usd(data.month.infra_usd)}`}
             />
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div
+            className={`${fadeUp(4).className} rounded-xl border border-slate-200 bg-white p-4 shadow-xs`}
+            style={fadeUp(4).style}
+          >
             <div className="mb-2 flex items-center">
               <h3 className="text-sm font-medium text-slate-900">Chi phí AI theo ngày (USD)</h3>
               <button
@@ -414,7 +442,7 @@ export default function CostsPage() {
             )}
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className={`${fadeUp(5).className} grid gap-4 lg:grid-cols-2`} style={fadeUp(5).style}>
             <BreakdownTable
               rows={data.by_feature}
               label="Theo tính năng"
@@ -423,9 +451,9 @@ export default function CostsPage() {
             <BreakdownTable rows={data.by_model} label="Theo model" name={(r) => r.model} />
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className={`${fadeUp(6).className} grid gap-4 lg:grid-cols-2`} style={fadeUp(6).style}>
             <BreakdownTable rows={data.top_users} label="Người dùng tốn nhiều nhất" name={(r) => r.email} />
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="fo-hover-lift rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
               <h3 className="text-sm font-medium text-slate-900">Ngân sách AI hôm nay</h3>
               {budgetPct === null ? (
                 <p className="mt-2 text-sm text-slate-500">
@@ -458,7 +486,10 @@ export default function CostsPage() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div
+            className={`${fadeUp(7).className} rounded-xl border border-slate-200 bg-white p-4 shadow-xs`}
+            style={fadeUp(7).style}
+          >
             <h3 className="text-sm font-medium text-slate-900">Chi phí hạ tầng tháng {data.month.month}</h3>
             <p className="mb-3 mt-1 text-xs text-slate-500">
               Nhập tay từng khoản (VPS, tên miền, dịch vụ ngoài). Gói free vẫn nên ghi $0 để biết đang phụ thuộc vào

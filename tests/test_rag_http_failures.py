@@ -11,7 +11,7 @@ import public_api.router as public_api
 import rag.chain as chain
 import saas.limits as limits
 from chat.models import Message
-from test_query_quota import quota_client, quota_db  # noqa: F401
+from test_query_quota import deferred_plan, quota_client, quota_db  # noqa: F401
 
 REAL_ANSWER_RAG_ONCE = chain.answer_rag_once
 
@@ -118,6 +118,7 @@ def test_chat_disconnect_closes_nested_answer_generator(quota_db, monkeypatch):
             closed.append(True)
 
     monkeypatch.setattr(chat, "stream_rag_answer", answer)
+    monkeypatch.setattr(chat, "plan_rag_answer", deferred_plan)
     monkeypatch.setattr(chat, "LLM_PROVIDER", "ollama")
 
     async def run():

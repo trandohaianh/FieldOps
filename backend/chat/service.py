@@ -73,6 +73,7 @@ def message_to_out(msg: Message) -> dict:
         "rating": msg.rating,
         "eval_faithfulness": msg.eval_faithfulness,
         "eval_relevancy": msg.eval_relevancy,
+        "answer_tier": msg.answer_tier,
         "created_at": msg.created_at,
     }
 
@@ -85,6 +86,8 @@ def add_message(
     sources: list[str] | None = None,
     *,
     evidence: dict | None = None,
+    answer_tier: str | None = None,
+    llm_called: bool | None = None,
 ) -> Message:
     msg = Message(
         conversation_id=conv_id,
@@ -92,6 +95,8 @@ def add_message(
         content=content,
         sources_json=json.dumps(sources or [], ensure_ascii=False),
         evidence_json=json.dumps(evidence, ensure_ascii=False) if evidence else None,
+        answer_tier=answer_tier,
+        llm_called=llm_called,
     )
 
     db.add(msg)

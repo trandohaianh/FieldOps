@@ -67,15 +67,15 @@ PyPI hiện chưa có bản mới hơn 1.5.9. Repo dùng PersistentClient trong 
 - BM25 fixture tổng hợp 16/16 hoàn tất; validate-only RAG template hợp lệ, không gọi model/API trả phí.
 - Compose config và git diff --check hợp lệ. Chưa build Docker image mới hoặc chạy CI Linux. Không triển khai cloud, thay DB ứng dụng hoặc chạy migration trên dữ liệu thật.
 
-Môi trường kiểm chứng mới: backend/.pytest_security_runtime_tmp/.venv. Venv Đợt 3 và .venv cũ được giữ lại để đối chiếu; không dùng chúng để khởi động checkout mới. Khi phát hành, tạo môi trường mới từ requirements, nâng pip, rồi chạy check_dependencies.py; cài chồng requirements không tự gỡ python-jose/ecdsa tồn dư.
+Môi trường kiểm chứng của đợt này: backend/.pytest_security_runtime_tmp/.venv; lúc đó venv Đợt 3 và .venv cũ được giữ lại để đối chiếu. Cập nhật 05/12/2026: các venv đó không còn; venv ứng dụng hiện dùng là `backend\.venv`, cài từ `backend/requirements.txt`, và các lệnh bên dưới trỏ tới nó. Khi phát hành, tạo môi trường mới từ requirements, nâng pip, rồi chạy check_dependencies.py; cài chồng requirements không tự gỡ python-jose/ecdsa tồn dư.
 
 ## Chạy lại kiểm tra
 
 Từ thư mục gốc, dùng interpreter của môi trường mới:
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/check_dependencies.py
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B -m pytest tests/ -q -p no:cacheprovider
+.\backend\.venv\Scripts\python.exe -B backend/scripts/check_dependencies.py
+.\backend\.venv\Scripts\python.exe -B -m pytest tests/ -q -p no:cacheprovider
 node --test tests/client_state.test.cjs
 ```
 
@@ -86,7 +86,7 @@ Trong frontend: npm ci, npm run typecheck, npm run build, npm audit và npm audi
 Pip-audit chạy ở venv công cụ riêng, trỏ --path đến Lib/site-packages của runtime trên Windows (Linux dùng đường site-packages tương ứng):
 
 ```powershell
-.\backend\.pytest_security_tmp\tooling\Scripts\python.exe -B -m pip_audit --path backend/.pytest_security_runtime_tmp/.venv/Lib/site-packages --strict --progress-spinner off --format json
+.\backend\.pytest_security_tmp\tooling\Scripts\python.exe -B -m pip_audit --path backend/.venv/Lib/site-packages --strict --progress-spinner off --format json
 ```
 
 Raw reports, JUnit, screenshots và bundle/source maps ở các thư mục backend/.pytest*_tmp được gitignore; audit-summary.json lưu số đếm và hash báo cáo để đối chiếu. Tooling audit không nằm trong dependency runtime của ứng dụng.

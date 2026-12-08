@@ -97,7 +97,7 @@ function withStorageLock<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-function recordKey(...parts: Array<string | number>): string {
+function recordKey(...parts: (string | number)[]): string {
   return `${STORAGE_PREFIX}.${parts.join(".")}`;
 }
 
@@ -347,7 +347,7 @@ async function cacheFieldCaseUnlocked(
   );
   const indexKey = recordKey(userId, "case_index");
   const cachedRefs =
-    (await readRecord<Array<{ id: number; workspace_id: number }>>(indexKey)) ?? [];
+    (await readRecord<{ id: number; workspace_id: number }[]>(indexKey)) ?? [];
   const nextRefs = [
     ...cachedRefs.filter((entry) => entry.id !== fieldCase.id),
     { id: fieldCase.id, workspace_id: workspaceId },
@@ -391,7 +391,7 @@ async function removeCachedFieldCaseUnlocked(
 ): Promise<void> {
   const indexKey = recordKey(userId, "case_index");
   const cachedRefs =
-    (await readRecord<Array<{ id: number; workspace_id: number }>>(indexKey)) ?? [];
+    (await readRecord<{ id: number; workspace_id: number }[]>(indexKey)) ?? [];
   const entry = cachedRefs.find((cached) => cached.id === caseId);
   await removeRecord(recordKey(userId, "case", caseId));
   await writeRecord(

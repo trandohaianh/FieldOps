@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { MessageSquarePlus, FileText } from "lucide-react";
 import api, { type Conversation } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { Bone, SkeletonRegion } from "@/components/lively";
 
 /** Mở hội thoại gần nhất hoặc màn hình bắt đầu — không tự tạo mới mỗi lần vào /chat */
 export default function ChatIndexPage() {
@@ -48,16 +49,26 @@ export default function ChatIndexPage() {
   }
 
   if (loading) {
-    return <div className="flex h-full items-center justify-center text-muted-foreground text-sm">Đang tải...</div>;
+    return (
+      <SkeletonRegion
+        label="Đang tải..."
+        className="mx-auto flex h-full max-w-md flex-col items-center justify-center gap-4 p-6"
+      >
+        <Bone className="h-16 w-16 rounded-2xl" />
+        <Bone className="h-5 w-40" />
+        <Bone className="h-3.5 w-64 max-w-full" />
+        <Bone className="h-10 w-full" />
+      </SkeletonRegion>
+    );
   }
 
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-6 p-6 text-center max-w-md mx-auto">
+    <div className="fo-fade-up flex h-full flex-col items-center justify-center gap-6 p-6 text-center max-w-md mx-auto">
       <div className="brand-gradient flex h-16 w-16 items-center justify-center rounded-2xl shadow-lg shadow-black/10">
         <MessageSquarePlus className="h-8 w-8 text-white" />
       </div>
       <div>
-        <h2 className="text-lg font-semibold mb-2">Bắt đầu hỏi đáp</h2>
+        <h2 className="text-lg font-semibold mb-2">Hỏi đáp tài liệu</h2>
         <p className="text-sm text-muted-foreground">
           Tải tài liệu PDF, DOCX, TXT hoặc ảnh lên trước, sau đó tạo cuộc trò chuyện để hỏi về nội dung.
         </p>

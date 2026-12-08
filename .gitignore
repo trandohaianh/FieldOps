@@ -56,3 +56,8 @@ evaluation.local
 !.env.example
 !**/.env.example
 data/dev-embed-token.txt
+
+# Bản sao CSDL cục bộ và tệp tạm SQLite (riêng tư)
+data/_backup/
+data/*.db-shm
+data/*.db-wal

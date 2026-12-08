@@ -5,6 +5,7 @@ import api, { getApiErrorMessage } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/lively";
 
 type Invite = {
   id: number;
@@ -122,7 +123,9 @@ export function InvitesPanel() {
             {invites.length === 0 && (
               <tr>
                 <td colSpan={5} className="p-4 text-center text-muted-foreground">
-                  Chưa có lời mời
+                  <EmptyState art="inbox" compact>
+                    Chưa có lời mời
+                  </EmptyState>
                 </td>
               </tr>
             )}

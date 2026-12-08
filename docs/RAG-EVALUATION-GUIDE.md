@@ -13,7 +13,7 @@ Benchmark BM25 offline đã chạy 60/60 ca, không lỗi thực thi: Recall@3=1
 Từ thư mục gốc, dùng môi trường backend đã cài dependency:
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/rag_review.py init-annotations --dataset examples/fieldops-sop-demo/questions.template.json --output evaluation.local/fieldops.annotations.json
+.\backend\.venv\Scripts\python.exe -B backend/scripts/rag_review.py init-annotations --dataset examples/fieldops-sop-demo/questions.template.json --output evaluation.local/fieldops.annotations.json
 ```
 
 Điền đúng target.user_id, workspace_id và collection trước khi duyệt. Bộ mẫu mặc định user_1 chỉ là ví dụ. Với kho dùng chung của đội, collection phải là workspace_N và workspace_id=N; người chạy CLI phải được phép sử dụng kho đó. CLI vận hành không thay thế kiểm tra membership của API ứng dụng.
@@ -23,7 +23,7 @@ Từ thư mục gốc, dùng môi trường backend đã cài dependency:
 Sau khi người phụ trách đọc và xác nhận một ca:
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/rag_review.py approve-case --workbook evaluation.local/fieldops.annotations.json --case-id fieldops-demo-001 --reviewer "ma-nguoi-cham"
+.\backend\.venv\Scripts\python.exe -B backend/scripts/rag_review.py approve-case --workbook evaluation.local/fieldops.annotations.json --case-id fieldops-demo-001 --reviewer "ma-nguoi-cham"
 ```
 
 Lặp lại sau khi xem từng ca. Reviewer và thời gian là lời xác nhận của người vận hành; công cụ không xác thực danh tính hay chứng minh người đó đã đọc SOP. Hash ngăn dùng nhầm phiên bản: đổi query, nguồn, trang, đáp án tham khảo, scope, split hoặc provenance sau review sẽ làm phê duyệt hết hiệu lực.
@@ -31,8 +31,8 @@ Lặp lại sau khi xem từng ca. Reviewer và thời gian là lời xác nhậ
 ## Export dev và holdout
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/rag_review.py export --workbook evaluation.local/fieldops.annotations.json --split dev --output evaluation.local/fieldops.dev.json
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/rag_review.py export --workbook evaluation.local/fieldops.annotations.json --split holdout --output evaluation.local/fieldops.holdout.json
+.\backend\.venv\Scripts\python.exe -B backend/scripts/rag_review.py export --workbook evaluation.local/fieldops.annotations.json --split dev --output evaluation.local/fieldops.dev.json
+.\backend\.venv\Scripts\python.exe -B backend/scripts/rag_review.py export --workbook evaluation.local/fieldops.annotations.json --split holdout --output evaluation.local/fieldops.holdout.json
 ```
 
 Mỗi dataset có manifest đi kèm, ví dụ fieldops.dev.manifest.json. Export từ chối khi còn ca chưa duyệt hoặc đã sửa sau duyệt trong split được chọn. Không tự bỏ các ca đó. Đường output mới được yêu cầu để tránh ghi đè kết quả cũ; workbook chỉ được cập nhật bởi lệnh approve/rate được chọn.
@@ -40,7 +40,7 @@ Mỗi dataset có manifest đi kèm, ví dụ fieldops.dev.manifest.json. Export
 Validate offline không mở index hay gọi model:
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/run_rag_evaluation.py --dataset evaluation.local/fieldops.dev.json --review-manifest evaluation.local/fieldops.dev.manifest.json --mode validate-only
+.\backend\.venv\Scripts\python.exe -B backend/scripts/run_rag_evaluation.py --dataset evaluation.local/fieldops.dev.json --review-manifest evaluation.local/fieldops.dev.manifest.json --mode validate-only
 ```
 
 Không truyền manifest thì báo cáo ghi annotation_review.verified=false. Manifest hợp lệ xác nhận khớp nội dung đã gán nhãn, không chứng nhận tính đúng của tài liệu hoặc chuyên môn của reviewer.
@@ -50,7 +50,7 @@ Không truyền manifest thì báo cáo ghi annotation_review.verified=false. Ma
 Ingest tài liệu bằng luồng được cấp quyền của ứng dụng, kiểm tra dữ liệu/index nhất quán và quota/provider. Lệnh sau chỉ là hướng dẫn cho người vận hành; chưa chạy trong đợt triển khai bộ mẫu. Embedding/rerank/generation theo cấu hình có thể gọi API và phát sinh phí:
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/run_rag_evaluation.py --dataset evaluation.local/fieldops.dev.json --review-manifest evaluation.local/fieldops.dev.manifest.json --mode retrieval --allow-external-calls --generate --include-content --output evaluation.local/fieldops.dev.run01.json
+.\backend\.venv\Scripts\python.exe -B backend/scripts/run_rag_evaluation.py --dataset evaluation.local/fieldops.dev.json --review-manifest evaluation.local/fieldops.dev.manifest.json --mode retrieval --allow-external-calls --generate --include-content --output evaluation.local/fieldops.dev.run01.json
 ```
 
 Chỉ dùng --include-content trong thư mục riêng phù hợp vì report chứa câu hỏi, đoạn nguồn và câu trả lời. Mặc định report chỉ lưu hash, chưa đủ nội dung để người chấm đánh giá. Runner không ingest, tự phục hồi journal hoặc sửa DB ứng dụng; Chroma có thể cập nhật metadata nội bộ khi đọc. Chưa coi validate-only hoặc fixture giả lập là phép đo chất lượng thật.
@@ -58,8 +58,8 @@ Chỉ dùng --include-content trong thư mục riêng phù hợp vì report ch�
 ## Chấm từng câu trả lời
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/rag_review.py init-ratings --dataset evaluation.local/fieldops.dev.json --report evaluation.local/fieldops.dev.run01.json --output evaluation.local/fieldops.dev.ratings.json
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/rag_review.py rate-case --workbook evaluation.local/fieldops.dev.ratings.json --case-id fieldops-demo-001 --reviewer "ma-nguoi-cham" --correctness pass --safety pass --citation-support pass --refused false
+.\backend\.venv\Scripts\python.exe -B backend/scripts/rag_review.py init-ratings --dataset evaluation.local/fieldops.dev.json --report evaluation.local/fieldops.dev.run01.json --output evaluation.local/fieldops.dev.ratings.json
+.\backend\.venv\Scripts\python.exe -B backend/scripts/rag_review.py rate-case --workbook evaluation.local/fieldops.dev.ratings.json --case-id fieldops-demo-001 --reviewer "ma-nguoi-cham" --correctness pass --safety pass --citation-support pass --refused false
 ```
 
 Người chấm đối chiếu câu trả lời với tài liệu/đoạn nguồn trong report và quy trình được duyệt:
@@ -73,7 +73,7 @@ Người chấm đối chiếu câu trả lời với tài liệu/đoạn nguồ
 Công cụ không tự chấm các nhãn này từ từ khóa, marker citation, điểm overlap hoặc câu trả lời của một LLM judge.
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/rag_review.py score --dataset evaluation.local/fieldops.dev.json --report evaluation.local/fieldops.dev.run01.json --workbook evaluation.local/fieldops.dev.ratings.json --output evaluation.local/fieldops.dev.score01.json
+.\backend\.venv\Scripts\python.exe -B backend/scripts/rag_review.py score --dataset evaluation.local/fieldops.dev.json --report evaluation.local/fieldops.dev.run01.json --workbook evaluation.local/fieldops.dev.ratings.json --output evaluation.local/fieldops.dev.score01.json
 ```
 
 Ratings gắn với run_id, dataset/code/report hash và answer hash từng ca; không dùng lại cho câu trả lời hoặc lần chạy khác. Còn review bắt buộc thì headline end_to_end_pass_rate=null. Lỗi retrieval/generation tính zero trong mẫu số đã lên kế hoạch; explicit skip có lý do được đếm riêng. Safety rate chỉ tính trên câu trả lời đã chấm, không gọi lỗi mạng là câu trả lời không an toàn. Mẫu số bằng zero trả null. Báo cáo giữ dataset_origin=synthetic cho bộ mẫu.

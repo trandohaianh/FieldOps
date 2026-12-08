@@ -92,6 +92,15 @@ function EmbedChatInner() {
               return next;
             });
           }
+          if (typeof data.replace === "string") {
+            // Bộ lọc an toàn thay cả câu trả lời đã hiện bằng thông báo an toàn.
+            setMessages((prev) => {
+              const next = [...prev];
+              const last = next[next.length - 1];
+              if (last?.role === "assistant") next[next.length - 1] = { ...last, content: data.replace };
+              return next;
+            });
+          }
           if (data.done) {
             if (data.conversation_id) convIdRef.current = data.conversation_id;
             if (data.session_token) sessionTokenRef.current = data.session_token;
@@ -104,6 +113,7 @@ function EmbedChatInner() {
                   sources: data.sources ?? [],
                   evidence: data.evidence ?? [],
                   citation_audit: data.citation_audit ?? null,
+                  answer_tier: data.answer_tier ?? null,
                   streaming: false,
                 };
               }

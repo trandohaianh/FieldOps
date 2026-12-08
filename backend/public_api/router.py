@@ -11,7 +11,8 @@ from auth.schemas import CurrentUser
 from config import GEMINI_API_KEY, LLM_PROVIDER
 from database import get_db
 from dependencies import get_current_user
-from rag.chain import RagGenerationError, answer_rag_once
+from rag.answer_tiers import BILLABLE_TIERS, record_answer_tier
+from rag.chain import RagGenerationError, answer_rag_once, plan_rag_answer
 from rag.evidence import CitationAudit, EvidenceOut, public_bundle
 from rag.ingest import list_user_docs
 from saas.limits import enforce_query_quota
@@ -47,6 +48,8 @@ class V1AskOut(BaseModel):
     sources: list[str]
     evidence: list[EvidenceOut] = Field(default_factory=list)
     citation_audit: CitationAudit | None = None
+    # Tầng đã trả lời: cache | docs | llm | refused | blocked. Chỉ "llm" tính vào hạn mức ngày.
+    answer_tier: str = "llm"
 
 
 async def get_api_key_user(
@@ -131,24 +134,49 @@ async def v1_ask(
         raise HTTPException(
             status_code=503, detail="Thiếu GEMINI_API_KEY"
         )  # chưa cấu hình: dịch vụ chưa sẵn sàng, không phải lỗi máy chủ
-    plan = api_user.subscription_plan or "free"
-    from costs.budget import enforce_budget_async
+    subscription = api_user.subscription_plan or "free"
+    from auth import ratelimit
+    from costs.budget import BudgetReservation, enforce_budget_async
     from costs.context import set_request_usage
 
-    async with await enforce_budget_async(db, api_user.id):
+    ratelimit.hit("ask:user", str(api_user.id))
+    set_request_usage(user_id=api_user.id, feature="public_api")
+    try:
+        # Định tuyến trước: cache / trích tài liệu / từ chối không giữ hạn mức hay ngân sách AI.
+        plan = await plan_rag_answer(api_user.id, body.question, None)
+    except RagGenerationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    billable = plan.tier in BILLABLE_TIERS
+    meta: dict = {}
+    budget = await enforce_budget_async(db, api_user.id) if billable else BudgetReservation()
+    async with budget:
         set_request_usage(user_id=api_user.id, feature="public_api")
-        enforce_query_quota(db, api_user.id, plan)
+        if billable:
+            enforce_query_quota(db, api_user.id, subscription)
         evidence_bundle = {}
         try:
-            answer, sources = await answer_rag_once(api_user.id, body.question, evidence_out=evidence_bundle)
+            answer, sources = await answer_rag_once(
+                api_user.id, body.question, evidence_out=evidence_bundle, plan=plan, meta_out=meta
+            )
         except RagGenerationError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from None
+    tier = meta.get("tier", plan.tier)
     from chat import service as chat_service
 
     conv = chat_service.get_or_create_conversation(db, api_user.id, "__api__")
     chat_service.add_message(db, conv.id, "user", body.question)
-    chat_service.add_message(db, conv.id, "assistant", answer, sources, evidence=evidence_bundle)
-    return V1AskOut(answer=answer, sources=sources, **public_bundle(evidence_bundle))
+    chat_service.add_message(
+        db,
+        conv.id,
+        "assistant",
+        answer,
+        sources,
+        evidence=evidence_bundle,
+        answer_tier=tier,
+        llm_called=meta.get("llm_called", plan.needs_model),
+    )
+    record_answer_tier("api", tier)
+    return V1AskOut(answer=answer, sources=sources, **public_bundle(evidence_bundle), answer_tier=tier)
 
 
 @v1.get("/documents")

@@ -38,7 +38,7 @@ Hiện chưa có bản chạy công khai cố định. Cách xem nhanh nhất l�
 
 Có video demo khoảng 2,5 phút (bản tiếng Việt và tiếng Anh) đi qua đúng luồng trên: hàng đợi ca, hồ sơ ca, checklist, trợ lý trả lời có dẫn nguồn, từ chối khi không có căn cứ, nhật ký ca, điều phối tuyến, kết nối CRM và chi phí AI.
 
-**Tài liệu thiết kế:** [lý do các lựa chọn kỹ thuật](docs/DECISIONS.md) · [cơ sở dữ liệu](docs/DATABASE.md) · [yêu cầu sản phẩm](docs/PRD.md)
+**Tài liệu thiết kế:** [lý do các lựa chọn kỹ thuật](docs/DECISIONS.md) · [cơ sở dữ liệu](docs/DATABASE.md) · [yêu cầu sản phẩm](docs/PRD.md) · [trạng thái theo quy trình 10 bước](docs/TRANG_THAI_10_BUOC.md)
 
 ---
 
@@ -338,6 +338,23 @@ Quy ước đặt tên, kích thước file, lint và bí mật: [docs/CONVENTIO
 
 ---
 
+## Trả lời không cần gọi AI + bộ lọc an toàn
+
+Mỗi câu hỏi (chat, widget, `/v1/ask`, trợ lý ca) đi qua bộ định tuyến `backend/rag/chain.py::plan_rag_answer` **trước** khi gọi mô hình. Huy hiệu cạnh câu trả lời cho biết tầng nào đã trả lời; cột `messages.answer_tier`, trường `answer_tier` của API và metric `fieldops_rag_answers_total{channel,tier}` ghi lại cùng thông tin.
+
+| Tầng | Khi nào | Gọi AI? | Tính hạn mức ngày / ngân sách? |
+|---|---|---|---|
+| `blocked` (đầu vào) | Câu hỏi khớp mẫu chèn lệnh rõ ràng (EN + VI: "bỏ qua mọi hướng dẫn trước đó", "reveal your system prompt", token `<\|im_start\|>`…) | Không | Không |
+| `cache` | Đúng câu hỏi (đã chuẩn hoá), đúng kho của chính user/đội, đúng phiên bản tài liệu, đúng model; câu đầu hội thoại hoặc câu **tự đủ nghĩa** (không phải câu nối tiếp kiểu "còn cái kia thì sao?") — kể cả hỏi lại trong cùng hội thoại; hạn 7 ngày | Không | Không |
+| `refused` | Kho trống, hoặc tỉ lệ từ của câu hỏi có trong đoạn truy hồi < `RAG_MIN_RELEVANCE` (0.45) — áp dụng cho câu đầu và câu tự đủ nghĩa, không cho câu nối tiếp | Không | Không |
+| `docs` | Câu hỏi **tra cứu** (không phải "làm sao / tại sao / nên / so sánh / có… không") khớp rõ một mục SOP → trích **nguyên văn** mục đó kèm 【E#】 | Không | Không |
+| `llm` | Mọi trường hợp còn lại ("không chắc → để AI") | Có | Có |
+| `blocked` (đầu ra) | Câu trả lời AI chứa hướng dẫn nguy hiểm → thay bằng thông báo yêu cầu kỹ sư xem xét | Đã gọi | Có |
+
+Mọi tầng vẫn cần xác thực và bị giới hạn tần suất (`ask:user` 30 lượt/phút, widget `ask:embed` 20 lượt/phút theo token+IP). Lượt cache trượt vẫn tốn một lần embedding câu hỏi (rất rẻ, có ghi vào sổ chi phí nhưng không giữ chỗ ngân sách). Trợ lý ca hiện trường: không dùng tầng `docs` (gợi ý ghi vào hồ sơ ca, phụ thuộc bối cảnh ca); địa chỉ khách chỉ còn cấp quận/huyện, số điện thoại và email bị che trước khi gửi tới AI/embedding.
+
+**Không bảo đảm:** bộ lọc đầu vào/đầu ra dựa trên **quy tắc** (regex có/không dấu), không phải bằng chứng an toàn — cách diễn đạt lạ vẫn có thể lọt, và hiếm khi chặn nhầm. Độ liên quan và độ khớp đoạn trích là chỉ số **từ vựng**, hiệu chỉnh trên 68 câu eval offline (`python -B backend/scripts/calibrate_answer_tiers.py`); xem số liệu và giới hạn trong [RAG-ROADMAP.md](docs/RAG-ROADMAP.md#định-tuyến-câu-trả-lời-và-bộ-lọc-an-toàn--03122026). Tắt từng tầng bằng `RAG_ANSWER_CACHE=0`, `RAG_DOCS_TIER=0`, `RAG_MIN_RELEVANCE=0`.
+
 ## Tests & CI
 
 ```bash
@@ -345,10 +362,11 @@ pytest tests/ -v                                  # backend (cần backend/requi
 node --test tests/client_state.test.cjs           # logic hàng đợi offline / phiên (frontend + mobile)
 ruff check backend tests && ruff format --check backend tests   # lint + format Python
 cd frontend && npm run lint && npm run format:check && npm run typecheck && npm run build
+cd mobile && npm run lint && npm run typecheck && npm test   # lint Expo (tối đa 10 cảnh báo), typecheck, test client
 pre-commit install                                # chạy lint tự động mỗi lần commit (một lần)
 ```
 
-GitHub Actions: `.github/workflows/ci.yml`. CI kiểm tra backend, build web, kiểm thử hàng đợi/streaming và typecheck mobile.
+GitHub Actions: `.github/workflows/ci.yml`. CI kiểm tra backend, build web, kiểm thử hàng đợi/streaming và lint, typecheck, test client cho mobile.
 
 Xem [ghi chú nâng cấp, thay đổi phiên đăng nhập và kiểm tra trước triển khai](docs/UPGRADE-NOTES.md).
 
@@ -363,14 +381,14 @@ Quota hiện được lưu độc lập với lịch sử chat và dùng chung c
 Benchmark truy xuất tổng hợp FieldOps (offline, không gọi LLM/API) được chạy trong CI:
 
 ```powershell
-.\backend\.pytest_security_runtime_tmp\.venv\Scripts\python.exe -B backend/scripts/run_eval_benchmark.py --offline --output fieldops_eval_results.json --fail-on-regression
+.\backend\.venv\Scripts\python.exe -B backend/scripts/run_eval_benchmark.py --offline --output fieldops_eval_results.json --fail-on-regression
 ```
 
 ---
 
 ## Ghi chú production / demo
 
-- RAG chỉ trả lời theo **tài liệu đã upload**, không phải kiến thức chung  
+- RAG chỉ trả lời theo **tài liệu đã upload**, không phải kiến thức chung; câu lặp lại / tra cứu nguyên văn / lạc đề được trả lời **không gọi AI** (xem mục "Trả lời không cần gọi AI")  
 - Gemini free tier: giới hạn embedding/phút — upload file lớn cần chờ  
 - Render free: disk ephemeral — dữ liệu có thể mất khi redeploy (OK cho demo CV)
 

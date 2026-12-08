@@ -6,6 +6,7 @@ import api, { getApiErrorMessage } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import PersonalDataSection from "@/components/PersonalDataSection";
+import { Bone, SkeletonRegion, fadeUp } from "@/components/lively";
 
 type BillingStatus = {
   plan: string;
@@ -107,8 +108,8 @@ export default function SettingsPage() {
 
   return (
     <div className="h-full overflow-y-auto p-4 md:p-6 space-y-10 max-w-3xl">
-      <div>
-        <h1 className="text-xl font-semibold">Cài đặt</h1>
+      <div className="fo-fade-up">
+        <h1 className="fo-title-accent text-xl font-semibold">Cài đặt</h1>
         <p className="text-sm text-muted-foreground mt-1">
           Gói sử dụng, khóa API, khung chat nhúng vào website và dữ liệu cá nhân của bạn
         </p>
@@ -121,10 +122,17 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <section className="space-y-3">
+      <section className={`${fadeUp(1).className} space-y-3`} style={fadeUp(1).style}>
         <h2 className="font-medium">Gói sử dụng & thanh toán</h2>
+        {!billing && !error && (
+          <SkeletonRegion label="Đang tải gói sử dụng..." className="space-y-3 rounded-lg border p-4">
+            <Bone className="h-5 w-40" />
+            <Bone className="h-4 w-56 max-w-full" />
+            <Bone className="h-9 w-32" />
+          </SkeletonRegion>
+        )}
         {billing && (
-          <div className="rounded-lg border p-4 space-y-3">
+          <div className="fo-hover-lift rounded-lg border bg-white p-4 space-y-3">
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">Gói hiện tại</span>
               <Badge>{billing.plan}</Badge>
@@ -132,6 +140,21 @@ export default function SettingsPage() {
             <p className="text-sm">
               Hôm nay: {billing.queries_today} / {billing.daily_limit} câu hỏi
             </p>
+            <div
+              role="progressbar"
+              aria-label="Câu hỏi đã dùng hôm nay"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(Math.min(1, billing.queries_today / Math.max(1, billing.daily_limit)) * 100)}
+              className="h-1.5 overflow-hidden rounded-full bg-slate-100"
+            >
+              <div
+                className="brand-gradient h-full rounded-full"
+                style={{
+                  width: `${Math.min(1, billing.queries_today / Math.max(1, billing.daily_limit)) * 100}%`,
+                }}
+              />
+            </div>
             {billing.stripe_configured ? (
               <div className="flex flex-wrap gap-2">
                 {billing.plan !== "pro" && <Button onClick={checkout}>Nâng cấp Pro</Button>}
@@ -148,7 +171,7 @@ export default function SettingsPage() {
         )}
       </section>
 
-      <section className="space-y-3">
+      <section className={`${fadeUp(2).className} space-y-3`} style={fadeUp(2).style}>
         <h2 className="font-medium">Khóa API</h2>
         <p className="text-xs text-muted-foreground">
           Cho phép hệ thống khác hỏi trợ lý qua API: POST /v1/ask, header X-API-Key
@@ -183,8 +206,8 @@ export default function SettingsPage() {
         </ul>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="font-medium">Nhúng khung chat vào website</h2>
+      <section className={`${fadeUp(3).className} space-y-3`} style={fadeUp(3).style}>
+        <h2 className="font-medium">Khung chat nhúng website</h2>
         <Button size="sm" onClick={createEmbed}>
           Tạo mã nhúng
         </Button>

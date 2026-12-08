@@ -29,6 +29,8 @@ class MessageOut(BaseModel):
     rating: int | None = None
     eval_faithfulness: float | None = None
     eval_relevancy: float | None = None
+    # cache | docs | llm | refused | blocked — None với tin nhắn cũ (trước khi có định tuyến).
+    answer_tier: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

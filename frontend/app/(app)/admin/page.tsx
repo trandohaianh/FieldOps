@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import api, { getApiErrorMessage } from "@/lib/api";
 import { StatsCards, UsersTable, type AdminStats, type AdminUser } from "@/components/AdminTable";
 import { InvitesPanel } from "@/components/AdminInvites";
+import { EmptyState, PageSkeleton, SkeletonRegion, StatCardsSkeleton, fadeUp } from "@/components/lively";
 
 export default function AdminPage() {
   const { user, loading } = useAuth();
@@ -42,7 +43,7 @@ export default function AdminPage() {
   }, [user, load]);
 
   if (loading || !user) {
-    return <div className="p-6 text-muted-foreground">Đang tải...</div>;
+    return <PageSkeleton label="Đang tải..." />;
   }
 
   if (user.role !== "admin") {
@@ -51,8 +52,8 @@ export default function AdminPage() {
 
   return (
     <div className="h-full overflow-y-auto p-4 md:p-6 space-y-8">
-      <div>
-        <h1 className="text-xl font-semibold">Bảng quản trị</h1>
+      <div className="fo-fade-up">
+        <h1 className="fo-title-accent text-xl font-semibold">Bảng quản trị</h1>
         <p className="text-sm text-muted-foreground mt-1">
           Tài khoản đăng nhập: {user.email} ({user.role})
         </p>
@@ -67,20 +68,26 @@ export default function AdminPage() {
         </div>
       )}
 
-      {dataLoading && !stats && !error && <p className="text-sm text-muted-foreground">Đang tải thống kê...</p>}
+      {dataLoading && !stats && !error && (
+        <SkeletonRegion label="Đang tải thống kê...">
+          <StatCardsSkeleton className="sm:grid-cols-2" />
+        </SkeletonRegion>
+      )}
 
       {stats && <StatsCards stats={stats} />}
 
-      <div>
+      <div className={fadeUp(2).className} style={fadeUp(2).style}>
         <h2 className="font-medium mb-3">Người dùng ({users.length})</h2>
         {users.length === 0 && !dataLoading && !error ? (
-          <p className="text-sm text-muted-foreground border rounded-lg p-4">Chưa có người dùng.</p>
+          <EmptyState art="inbox" className="rounded-lg border">
+            Chưa có người dùng.
+          </EmptyState>
         ) : (
           <UsersTable users={users} onRefresh={load} />
         )}
       </div>
 
-      <div>
+      <div className={fadeUp(3).className} style={fadeUp(3).style}>
         <h2 className="font-medium mb-1">Lời mời đăng ký</h2>
         <p className="text-sm text-muted-foreground mb-3">
           Khi máy chủ chạy SIGNUP_MODE=invite (mặc định ở production), chỉ người có mã mời mới tạo được tài khoản.

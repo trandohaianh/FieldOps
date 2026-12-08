@@ -275,6 +275,21 @@ def _add_case_external_updated_at(conn: Connection) -> None:
         conn.execute(text(f"ALTER TABLE field_service_cases ADD COLUMN external_updated_at {timestamp}"))
 
 
+def _add_message_answer_tier(conn: Connection) -> None:
+    """Tầng đã trả lời (cache/docs/llm/refused/blocked) + có gọi mô hình không. Tin cũ để NULL.
+
+    Bảng rag_answer_cache (tầng 1) là bảng mới nên do create_all tạo.
+    """
+    inspector = inspect(conn)
+    if "messages" not in set(inspector.get_table_names()):
+        return
+    columns = {column["name"] for column in inspector.get_columns("messages")}
+    if "answer_tier" not in columns:
+        conn.execute(text("ALTER TABLE messages ADD COLUMN answer_tier VARCHAR(16)"))
+    if "llm_called" not in columns:
+        conn.execute(text("ALTER TABLE messages ADD COLUMN llm_called BOOLEAN"))
+
+
 # create_all KHÔNG thêm index vào bảng đã tồn tại: DB cũ cần migration. Tên trùng với tên
 # SQLAlchemy sinh từ index=True / Index(...) trong models để DB mới và DB nâng cấp giống nhau.
 _HOT_INDEXES = (
@@ -303,6 +318,7 @@ _MIGRATIONS = (
     Migration(8, "field_case_location_suggestion", _add_case_location_suggestion),
     Migration(9, "user_privacy_consent", _add_user_privacy_consent),
     Migration(10, "field_case_external_updated_at", _add_case_external_updated_at),
+    Migration(11, "message_answer_tier", _add_message_answer_tier),
 )
 
 

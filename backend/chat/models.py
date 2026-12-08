@@ -32,6 +32,9 @@ class Message(Base):
     rating: Mapped[int | None] = mapped_column(nullable=True)  # 1 = up, -1 = down
     eval_faithfulness: Mapped[float | None] = mapped_column(nullable=True)  # LLM-judge 0-1
     eval_relevancy: Mapped[float | None] = mapped_column(nullable=True)  # LLM-judge 0-1
+    # Tầng đã trả lời (cache/docs/llm/refused/blocked) và có thực sự gọi mô hình không. NULL = tin cũ.
+    answer_tier: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    llm_called: Mapped[bool | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
 
     conversation = relationship("Conversation", back_populates="messages")

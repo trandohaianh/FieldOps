@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master, develop]
+    branches: [main, master, develop, "fullstack/**"]
   pull_request:
     branches: [main, master, develop]
 
@@ -143,11 +143,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install and typecheck mobile
+      - name: Install, lint, typecheck and test mobile
         working-directory: mobile
         run: |
           npm ci
+          # Cảnh báo lint bị chặn ở 10 (các quy tắc React Compiler, xem mobile/eslint.config.js); chỉ được giảm.
+          node node_modules/eslint/bin/eslint.js --max-warnings=10 .
           node node_modules/typescript/bin/tsc --noEmit --incremental false
+          # Chạy lại test client bằng TypeScript của mobile (6.x), khác bản 5.x của frontend.
+          node --test ../tests/client_state.test.cjs
 
   docker-images:
     # Build đúng image sẽ chạy trên VM. Push lên main: build cả linux/arm64 (Oracle Ampere) qua QEMU.

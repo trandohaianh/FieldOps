@@ -448,7 +448,7 @@ def update_case(
         pushed = push.enqueue_reassignment(db, case.id, previous, body.assigned_to, actor_id=user.id)
     else:
         pushed = 0
-    from field.integrations import enqueue_case_event, kick
+    from field.integrations.outbound import enqueue_case_event, kick
 
     queued = sum(enqueue_case_event(db, case, event_type) for event_type in notify)
     db.commit()
@@ -530,7 +530,7 @@ def update_case_details(
     if "address" in changed_fields:
         case.location_suggestion_json = None  # vị trí đề xuất (M13) thuộc địa chỉ cũ
     _add_event(db, case.id, user.id, "details_updated", "Sửa thông tin: " + "; ".join(changes))
-    from field.integrations import enqueue_case_event, kick
+    from field.integrations.outbound import enqueue_case_event, kick
 
     queued = enqueue_case_event(
         db,
@@ -679,43 +679,81 @@ async def assist_case(
     case = _case_for_user(db, case_id, user.id)
     if case.status == "resolved":
         raise HTTPException(status_code=409, detail="Ca đã đóng; không thể tạo hướng dẫn mới")
-    from rag.chain import RagGenerationError, answer_rag_once
+    from auth import ratelimit
+    from rag.answer_tiers import BILLABLE_TIERS, record_answer_tier
+    from rag.chain import RagGenerationError, answer_rag_once, plan_rag_answer
+    from rag.pii import coarse_area, mask_pii, strip_placeholders
 
+    # Dữ liệu gửi tới AI/embedding: model, triệu chứng và KHU VỰC (quận/huyện trở lên) — không số
+    # nhà, không tên/số điện thoại/email khách. Kỹ thuật viên vẫn xem đủ thông tin ca trong app.
+    device = mask_pii(case.device_model) or "chưa xác định"
+    symptom = mask_pii(case.symptom)
+    asked = mask_pii(body.question)
     question = (
         "Bối cảnh ca sửa hiện trường:\n"
-        f"Thiết bị/model: {case.device_model or 'chưa xác định'}\n"
-        f"Triệu chứng: {case.symptom}\n"
-        f"Địa điểm: {case.address or 'không cung cấp'}\n\n"
+        f"Thiết bị/model: {device}\n"
+        f"Triệu chứng: {symptom}\n"
+        f"Khu vực: {coarse_area(case.address) or 'không cung cấp'}\n\n"
         "Chỉ hướng dẫn bước kiểm tra an toàn dựa trên tài liệu đã lập chỉ mục. "
         "Không đề xuất thao tác thay đổi cấu hình hoặc điện nguy hiểm nếu tài liệu không nêu rõ; "
         "nêu rõ khi cần chuyển cấp cho kỹ thuật viên chuyên trách.\n\n"
-        f"Câu hỏi kỹ thuật viên: {body.question}"
+        f"Câu hỏi kỹ thuật viên: {asked}"
     )
-    from costs.budget import enforce_budget_async
+    from costs.budget import BudgetReservation, enforce_budget_async
     from costs.context import set_request_usage
 
-    async with await enforce_budget_async(db, user.id):
+    ratelimit.hit("ask:user", str(user.id))
+    set_request_usage(user_id=user.id, workspace_id=case.workspace_id, feature="field_assistant")
+    try:
+        # Không có tầng trích tài liệu ở đây: gợi ý được ghi vào hồ sơ ca và phụ thuộc bối cảnh ca
+        # (model/triệu chứng) mà phép so khớp từ vựng không xét được. Cache vẫn dùng: khoá gồm cả
+        # bối cảnh ca nên chỉ trúng khi hỏi lại đúng câu trên đúng bối cảnh.
+        plan = await plan_rag_answer(
+            user.id,
+            question,
+            None,
+            workspace_id=case.workspace_id,
+            focus=[strip_placeholders(asked), strip_placeholders(f"{mask_pii(case.device_model)}\n{symptom}\n{asked}")],
+            docs_tier=False,
+        )
+    except RagGenerationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    billable = plan.tier in BILLABLE_TIERS
+    meta: dict = {}
+    budget = await enforce_budget_async(db, user.id) if billable else BudgetReservation()
+    async with budget:
         set_request_usage(user_id=user.id, workspace_id=case.workspace_id, feature="field_assistant")
-        enforce_query_quota(db, user.id, user.subscription_plan)
+        if billable:
+            enforce_query_quota(db, user.id, user.subscription_plan)
         evidence_bundle = {}
         try:
             answer, sources = await answer_rag_once(
-                user.id, question, workspace_id=case.workspace_id, evidence_out=evidence_bundle
+                user.id,
+                question,
+                workspace_id=case.workspace_id,
+                evidence_out=evidence_bundle,
+                plan=plan,
+                meta_out=meta,
             )
         except RagGenerationError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from None
     _case_for_user(db, case_id, user.id)  # Recheck membership after generation.
+    tier = meta.get("tier", plan.tier)
     source_text = ", ".join(sources) if sources else "không có nguồn truy xuất"
+    # Tầng trả lời đi kèm bản ghi bằng chứng của sự kiện (không thêm cột vào lịch sử ca).
+    record = {"schema_version": 1, "collection": None, "evidence": [], "citation_audit": None, **evidence_bundle}
+    record.update(answer_tier=tier, llm_called=meta.get("llm_called", plan.needs_model))
     _add_event(
         db,
         case.id,
         user.id,
         "assistant_recommendation",
         f"Câu hỏi: {body.question.strip()}\nGợi ý: {answer}\nNguồn: {source_text}",
-        evidence=evidence_bundle,
+        evidence=record,
     )
     db.commit()
-    return {"answer": answer, "sources": sources, **public_bundle(evidence_bundle)}
+    record_answer_tier("field", tier)
+    return {"answer": answer, "sources": sources, **public_bundle(evidence_bundle), "answer_tier": tier}
 
 
 @router.get("/cases/{case_id}/events/{event_id}/evidence/{reference_id}")

@@ -97,8 +97,8 @@ gọi `run_migrations`:
    và `lock_timeout = 30s`. Nhiều tiến trình khởi động cùng lúc thì chỉ một tiến trình chạy
    migration.
 2. Đọc bảng `schema_migrations`. Gặp phiên bản lạ hoặc tên không khớp thì dừng hẳn, không phục vụ.
-3. Chạy lần lượt các migration chưa có. Hiện có 10 bản, từ `1 legacy_identity_and_message_columns`
-   đến `10 field_case_external_updated_at`.
+3. Chạy lần lượt các migration chưa có. Hiện có 11 bản, từ `1 legacy_identity_and_message_columns`
+   đến `11 message_answer_tier`.
 4. `metadata.create_all` tạo bảng còn thiếu. Sau đó kiểm tra mọi cột trong mô hình đều có trong
    CSDL; thiếu cột thì báo lỗi và đòi viết migration riêng.
 5. Mọi bước nằm trong một giao dịch: lỗi ở đâu thì hoàn tác toàn bộ.

@@ -45,7 +45,7 @@ function ResetPasswordForm() {
     <div className="w-full max-w-md text-center">
       <LogoMark size={56} className="mx-auto shadow-lg shadow-black/40" />
 
-      <h1 className="mt-6 text-3xl font-semibold tracking-tight">Đặt lại mật khẩu</h1>
+      <h1 className="mt-6 text-3xl font-semibold tracking-tight">Khôi phục mật khẩu</h1>
 
       {!token ? (
         <p className="mt-6 rounded-2xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">

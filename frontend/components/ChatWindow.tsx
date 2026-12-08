@@ -46,9 +46,38 @@ export default function ChatWindow({ convId, initialMessages = [] }: Props) {
     }
   }, [docs, selectedSource]);
 
+  // Giữ khung chat ở cuối: khi có tin mới/token mới, và khi khung đổi cỡ trong lúc người dùng đang ở cuối
+  // (ô chọn tài liệu + gợi ý câu hỏi tải xong sau tin nhắn làm khung thấp đi, che mất phần cuối).
+  // Chỉ cuộn đúng khung tin nhắn: scrollIntoView cuộn cả các khung bao ngoài (kể cả khung overflow:hidden).
+  const pinnedRef = useRef(true);
+  const scrollToEnd = useCallback(() => {
+    const viewport = bottomRef.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
+    if (viewport) viewport.scrollTop = viewport.scrollHeight;
+  }, []);
+
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+    pinnedRef.current = true;
+    scrollToEnd();
+  }, [messages, loading, scrollToEnd]);
+
+  useEffect(() => {
+    const viewport = bottomRef.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
+    const list = bottomRef.current?.parentElement;
+    if (!viewport || !list || typeof ResizeObserver === "undefined") return;
+    const onScroll = () => {
+      pinnedRef.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 48;
+    };
+    const observer = new ResizeObserver(() => {
+      if (pinnedRef.current) scrollToEnd();
+    });
+    observer.observe(viewport);
+    observer.observe(list);
+    viewport.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      viewport.removeEventListener("scroll", onScroll);
+    };
+  }, [scrollToEnd]);
 
   const pollEvalScore = useCallback(
     async (messageId: number) => {
@@ -105,7 +134,16 @@ export default function ChatWindow({ convId, initialMessages = [] }: Props) {
               return next;
             });
           },
-          onDone: (sources, messageId, evidence, citation_audit) => {
+          onReplace: (text) => {
+            // Bộ lọc an toàn thay cả câu trả lời: bỏ phần đã hiện, chỉ giữ thông báo an toàn.
+            setMessages((prev) => {
+              const next = [...prev];
+              const last = next[next.length - 1];
+              if (last?.role === "assistant") next[next.length - 1] = { ...last, content: text, streaming: true };
+              return next;
+            });
+          },
+          onDone: (sources, messageId, evidence, citation_audit, answer_tier) => {
             setMessages((prev) => {
               const next = [...prev];
               const last = next[next.length - 1];
@@ -115,6 +153,7 @@ export default function ChatWindow({ convId, initialMessages = [] }: Props) {
                   sources,
                   evidence,
                   citation_audit,
+                  answer_tier,
                   streaming: false,
                   id: messageId ?? undefined,
                   rating: null,
@@ -123,7 +162,8 @@ export default function ChatWindow({ convId, initialMessages = [] }: Props) {
               return next;
             });
             setLoading(false);
-            if (messageId) pollEvalScore(messageId);
+            // Chỉ câu trả lời AI vừa sinh mới được chấm điểm (cache/tài liệu/từ chối thì không).
+            if (messageId && (!answer_tier || answer_tier === "llm")) pollEvalScore(messageId);
           },
           onError: (err) => {
             setMessages((prev) => {
@@ -183,11 +223,9 @@ export default function ChatWindow({ convId, initialMessages = [] }: Props) {
                 <div className="brand-gradient mx-auto flex h-14 w-14 items-center justify-center rounded-xl shadow-lg shadow-black/10">
                   <Send className="h-6 w-6 text-white" />
                 </div>
-                <h2 className="mt-4 text-xl font-semibold tracking-tight text-slate-900">
-                  Xin chào! Tôi có thể giúp gì?
-                </h2>
+                <h2 className="mt-4 text-xl font-semibold tracking-tight text-slate-900">Trợ lý tài liệu</h2>
                 <p className="mt-1.5 text-[13px] text-slate-500">
-                  Trả lời theo tài liệu đã tải lên (PDF, DOCX, TXT, ảnh)
+                  Xin chào! Trợ lý trả lời theo tài liệu đã tải lên (PDF, DOCX, TXT, ảnh)
                 </p>
                 <p className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-[11px] font-medium text-primary">
                   ↓ Gợi ý câu hỏi nằm ngay trên ô nhập chat

@@ -41,6 +41,8 @@ LABELS = {
     "tokens_out": "Token ra",
     "cost_usd": "Chi phí (USD)",
     "cost_per_case_usd": "Chi phí / câu (USD)",
+    "no_llm_rate": "Trả lời không gọi AI (cache/tài liệu/từ chối/chặn)",
+    "tier_counts": "Số câu theo tầng trả lời",
 }
 
 

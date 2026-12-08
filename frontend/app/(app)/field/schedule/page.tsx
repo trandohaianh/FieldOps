@@ -10,6 +10,7 @@ import api, {
   type SchedulePlan,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { EmptyState, fadeUp } from "@/components/lively";
 import { ROUTE_COLORS, type MapRoute } from "@/components/field/RouteMap";
 import { PRIORITY_LABEL } from "@/components/field/CaseDispatchEditor";
 
@@ -229,192 +230,197 @@ export default function SchedulePage() {
   const withoutLocation = cases.filter((c) => c.status !== "resolved" && c.latitude == null).length;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900">
-            <RouteIcon className="h-5 w-5 text-indigo-600" /> Điều phối tuyến
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Gán ca cho kỹ thuật viên và xếp thứ tự đi trong ngày, tôn trọng khung giờ hẹn khách và ca làm.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-            <CalendarDays className="h-4 w-4 text-slate-500" />
-            <input
-              type="date"
-              value={day}
-              onChange={(e) => {
-                setDay(e.target.value);
-                setPlan(null);
-              }}
-              className="outline-hidden"
-            />
-          </label>
-          {isOwner && (
-            <button
-              type="button"
-              onClick={() => void makePlan()}
-              disabled={busy}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
-            >
-              {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />} Lập lịch đề
-              xuất
-            </button>
-          )}
-        </div>
-      </header>
-
-      {message && <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">{message}</p>}
-      {withoutLocation > 0 && (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          {withoutLocation} ca đang mở chưa có toạ độ — điền ở mục “Điều phối” trong từng ca để được xếp lịch.
-        </p>
-      )}
-
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <section className="space-y-3">
-          <RouteMap routes={mapRoutes} unplaced={unplaced} />
-          {plan && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm text-indigo-950">
-              <span>
-                Đề xuất: {plan.routes.reduce((n, r) => n + r.stops.length, 0)} ca · {plan.distance_km} km ·{" "}
-                {plan.travel_minutes} phút di chuyển. <span className="text-indigo-900/60">{plan.estimate_note}</span>
-              </span>
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
+        <header className="fo-fade-up flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="fo-title-accent flex items-center gap-2 text-xl font-bold text-slate-900">
+              <RouteIcon className="h-5 w-5 text-indigo-600" /> Điều phối tuyến
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Gán ca cho kỹ thuật viên và xếp thứ tự đi trong ngày, tôn trọng khung giờ hẹn khách và ca làm.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+              <CalendarDays className="h-4 w-4 text-slate-500" />
+              <input
+                type="date"
+                value={day}
+                onChange={(e) => {
+                  setDay(e.target.value);
+                  setPlan(null);
+                }}
+                className="outline-hidden"
+              />
+            </label>
+            {isOwner && (
               <button
                 type="button"
-                onClick={() => void applyPlan()}
-                disabled={busy || !plan.routes.length}
-                className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-1.5 text-white disabled:opacity-60"
+                onClick={() => void makePlan()}
+                disabled={busy}
+                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
               >
-                <Save className="h-4 w-4" /> Lưu lịch
+                {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />} Lập lịch đề
+                xuất
               </button>
-            </div>
-          )}
-        </section>
+            )}
+          </div>
+        </header>
 
-        <section className="space-y-3">
-          {display.map((route, i) => (
-            <div key={route.technician_id} className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                  <span
-                    className="h-3 w-3 rounded-full"
-                    style={{ background: ROUTE_COLORS[i % ROUTE_COLORS.length] }}
-                  />
-                  {route.technician ?? `KTV ${route.technician_id}`}
+        {message && <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">{message}</p>}
+        {withoutLocation > 0 && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            {withoutLocation} ca đang mở chưa có toạ độ — điền ở mục “Điều phối” trong từng ca để được xếp lịch.
+          </p>
+        )}
+
+        <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+          <section className={`${fadeUp(1).className} min-w-0 space-y-3`} style={fadeUp(1).style}>
+            <RouteMap routes={mapRoutes} unplaced={unplaced} />
+            {plan && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm text-indigo-950">
+                <span>
+                  Đề xuất: {plan.routes.reduce((n, r) => n + r.stops.length, 0)} ca · {plan.distance_km} km ·{" "}
+                  {plan.travel_minutes} phút di chuyển. <span className="text-indigo-900/60">{plan.estimate_note}</span>
                 </span>
-                {route.summary && <span className="text-xs text-slate-500">{route.summary}</span>}
+                <button
+                  type="button"
+                  onClick={() => void applyPlan()}
+                  disabled={busy || !plan.routes.length}
+                  className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-1.5 text-white disabled:opacity-60"
+                >
+                  <Save className="h-4 w-4" /> Lưu lịch
+                </button>
               </div>
-              <ol className="mt-2 space-y-1.5">
-                {route.stops.map((stop, n) => (
-                  <li key={stop.case_id} className="flex gap-2 text-xs">
-                    <span className="w-5 shrink-0 font-semibold text-slate-400">{n + 1}.</span>
-                    <span className="flex-1">
-                      <span className="font-medium text-slate-800">{stop.title}</span>
-                      {stop.address && <span className="block text-slate-500">{stop.address}</span>}
-                    </span>
-                    <span className="shrink-0 text-right text-slate-600">
-                      {stop.time}
-                      <span className="block text-[10px] text-slate-400">
-                        {PRIORITY_LABEL[stop.priority] ?? stop.priority}
+            )}
+          </section>
+
+          <section className={`${fadeUp(2).className} min-w-0 space-y-3`} style={fadeUp(2).style}>
+            {display.map((route, i) => (
+              <div key={route.technician_id} className="fo-hover-lift rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <span
+                      className="h-3 w-3 rounded-full"
+                      style={{ background: ROUTE_COLORS[i % ROUTE_COLORS.length] }}
+                    />
+                    {route.technician ?? `KTV ${route.technician_id}`}
+                  </span>
+                  {route.summary && <span className="text-xs text-slate-500">{route.summary}</span>}
+                </div>
+                <ol className="mt-2 space-y-1.5">
+                  {route.stops.map((stop, n) => (
+                    <li key={stop.case_id} className="flex gap-2 text-xs">
+                      <span className="w-5 shrink-0 font-semibold text-slate-400">{n + 1}.</span>
+                      <span className="flex-1">
+                        <span className="font-medium text-slate-800">{stop.title}</span>
+                        {stop.address && <span className="block text-slate-500">{stop.address}</span>}
                       </span>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ))}
-          {!plan && !saved?.length && (
-            <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">
-              Chưa có lịch cho ngày này.
-            </p>
-          )}
-          {plan?.unassigned.length ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-              <p className="font-semibold">Chưa xếp được ({plan.unassigned.length})</p>
-              <ul className="mt-1 list-disc pl-4">
-                {plan.unassigned.map((u) => (
-                  <li key={u.case_id}>
-                    #{u.case_id} {u.title}: {u.reason}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+                      <span className="shrink-0 text-right text-slate-600">
+                        {stop.time}
+                        <span className="block text-[10px] text-slate-400">
+                          {PRIORITY_LABEL[stop.priority] ?? stop.priority}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+            {!plan && !saved?.length && (
+              <EmptyState art="calendar" className="rounded-xl border border-dashed border-slate-300 bg-white px-4">
+                <span className="text-sm">Chưa có lịch cho ngày này.</span>
+              </EmptyState>
+            )}
+            {plan?.unassigned.length ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                <p className="font-semibold">Chưa xếp được ({plan.unassigned.length})</p>
+                <ul className="mt-1 list-disc pl-4">
+                  {plan.unassigned.map((u) => (
+                    <li key={u.case_id}>
+                      #{u.case_id} {u.title}: {u.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
+        </div>
+
+        <section
+          className={`${fadeUp(3).className} rounded-xl border border-slate-200 bg-white p-4`}
+          style={fadeUp(3).style}
+        >
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <MapPinned className="h-4 w-4 text-indigo-600" /> Điểm xuất phát và ca làm
+          </h2>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-slate-500">
+                <tr>
+                  <th className="py-1">Kỹ thuật viên</th>
+                  <th>Toạ độ xuất phát</th>
+                  <th>Bắt đầu</th>
+                  <th>Kết thúc</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((m) => {
+                  const d = baseDraft[m.user_id] ?? { coords: "", start: "08:00", end: "17:00" };
+                  const editable = isOwner || m.user_id === user?.id;
+                  const set = (patch: Partial<typeof d>) =>
+                    setBaseDraft((all) => ({ ...all, [m.user_id]: { ...d, ...patch } }));
+                  return (
+                    <tr key={m.user_id} className="border-t border-slate-100">
+                      <td className="py-2 pr-2">{m.email}</td>
+                      <td className="pr-2">
+                        <input
+                          disabled={!editable}
+                          value={d.coords}
+                          onChange={(e) => set({ coords: e.target.value })}
+                          placeholder="21.0285, 105.8542"
+                          className="w-44 rounded-md border border-slate-200 px-2 py-1"
+                        />
+                      </td>
+                      <td className="pr-2">
+                        <input
+                          disabled={!editable}
+                          type="time"
+                          value={d.start}
+                          onChange={(e) => set({ start: e.target.value })}
+                          className="rounded-md border border-slate-200 px-2 py-1"
+                        />
+                      </td>
+                      <td className="pr-2">
+                        <input
+                          disabled={!editable}
+                          type="time"
+                          value={d.end}
+                          onChange={(e) => set({ end: e.target.value })}
+                          className="rounded-md border border-slate-200 px-2 py-1"
+                        />
+                      </td>
+                      <td>
+                        {editable && (
+                          <button
+                            type="button"
+                            onClick={() => void saveBase(m.user_id)}
+                            className="rounded-md border border-slate-200 px-2 py-1 hover:bg-slate-50"
+                          >
+                            Lưu
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </section>
       </div>
-
-      <section className="rounded-xl border border-slate-200 bg-white p-4">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-          <MapPinned className="h-4 w-4 text-indigo-600" /> Điểm xuất phát và ca làm
-        </h2>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="text-slate-500">
-              <tr>
-                <th className="py-1">Kỹ thuật viên</th>
-                <th>Toạ độ xuất phát</th>
-                <th>Bắt đầu</th>
-                <th>Kết thúc</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((m) => {
-                const d = baseDraft[m.user_id] ?? { coords: "", start: "08:00", end: "17:00" };
-                const editable = isOwner || m.user_id === user?.id;
-                const set = (patch: Partial<typeof d>) =>
-                  setBaseDraft((all) => ({ ...all, [m.user_id]: { ...d, ...patch } }));
-                return (
-                  <tr key={m.user_id} className="border-t border-slate-100">
-                    <td className="py-2 pr-2">{m.email}</td>
-                    <td className="pr-2">
-                      <input
-                        disabled={!editable}
-                        value={d.coords}
-                        onChange={(e) => set({ coords: e.target.value })}
-                        placeholder="21.0285, 105.8542"
-                        className="w-44 rounded-md border border-slate-200 px-2 py-1"
-                      />
-                    </td>
-                    <td className="pr-2">
-                      <input
-                        disabled={!editable}
-                        type="time"
-                        value={d.start}
-                        onChange={(e) => set({ start: e.target.value })}
-                        className="rounded-md border border-slate-200 px-2 py-1"
-                      />
-                    </td>
-                    <td className="pr-2">
-                      <input
-                        disabled={!editable}
-                        type="time"
-                        value={d.end}
-                        onChange={(e) => set({ end: e.target.value })}
-                        className="rounded-md border border-slate-200 px-2 py-1"
-                      />
-                    </td>
-                    <td>
-                      {editable && (
-                        <button
-                          type="button"
-                          onClick={() => void saveBase(m.user_id)}
-                          className="rounded-md border border-slate-200 px-2 py-1 hover:bg-slate-50"
-                        >
-                          Lưu
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
     </div>
   );
 }

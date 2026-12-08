@@ -41,7 +41,7 @@ Cơ sở dữ liệu: mỗi package khai báo bảng trong `models.py`. Mọi th
 
 | Loại | Quy tắc | Ví dụ |
 |---|---|---|
-| Module/package Python | `snake_case` | `field/integrations.py` |
+| Module/package Python | `snake_case` | `field/integrations/outbound.py` |
 | Hàm, biến Python | `snake_case`; nội bộ module bắt đầu bằng `_` | `enforce_budget_async`, `_case_for_user` |
 | Lớp Python | `PascalCase`; schema API kết thúc bằng `In`/`Out`/`Create`/`Update` | `CaseOut`, `StepUpdate` |
 | Hằng số | `UPPER_SNAKE_CASE` | `MAX_UPLOAD_BYTES`, `CASE_STATUSES` |
@@ -55,7 +55,7 @@ Cơ sở dữ liệu: mỗi package khai báo bảng trong `models.py`. Mọi th
 | Route Next | thư mục chữ thường; nhóm route trong `( )` | `app/(app)/field/schedule/page.tsx` |
 | Test | `tests/test_<tính năng>.py`; hồi quy audit: `test_audit_regressions_roundN.py`, tên test mô tả hành vi | `test_logout_revokes_every_token_of_the_user` |
 | Nhánh git | `<loại>/<mô tả-ngắn>` | `fullstack/fieldops-production`, `fix/webhook-deadline` |
-| Commit | dòng đầu tiếng Anh, mệnh lệnh, ≤ 72 ký tự; thân giải thích lý do | `Run the scheduler in the production stack` |
+| Commit | dòng đầu tiếng Việt, ngắn, nói thay đổi gì, ≤ 72 ký tự; thân giải thích lý do | `Thêm CHAY.bat: bấm đúp để cài và chạy dự án ở máy` |
 
 Ngôn ngữ: giao diện và thông báo cho người dùng viết bằng tiếng Việt. Comment giải thích *vì sao* có thể viết tiếng Việt. Tên trong mã luôn bằng tiếng Anh.
 

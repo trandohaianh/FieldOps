@@ -114,12 +114,15 @@ export default function Sidebar({ mobileOpen, onMobileClose }: Props) {
             key={n.href}
             href={n.href}
             onClick={onMobileClose}
+            aria-current={activeHref === n.href ? "page" : undefined}
             className={cn(
-              "flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-slate-600 hover:bg-white hover:shadow-xs transition-all",
-              activeHref === n.href && "bg-white shadow-xs font-medium text-slate-900",
+              "flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-all",
+              activeHref === n.href
+                ? "fo-nav-active font-medium"
+                : "text-slate-600 hover:bg-white hover:shadow-xs hover:translate-x-0.5",
             )}
           >
-            <n.icon className={cn("h-4 w-4", activeHref === n.href && "text-primary")} />
+            <n.icon className="h-4 w-4" />
             {n.label}
           </Link>
         ))}
