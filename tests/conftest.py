@@ -1,6 +1,40 @@
-"""Dùng chung cho mọi test: bộ đếm rate-limit không rò giữa các test; không test nào truy hồi thật."""
+"""Dùng chung cho mọi test: dữ liệu chạy nằm trong thư mục tạm; bộ đếm rate-limit không rò giữa các
+test; không test nào truy hồi thật."""
+
+import atexit
+import os
+import shutil
+import sys
+import tempfile
 
 import pytest
+
+# Cô lập data/ (sửa 08/12/2026): config.py đọc DATA_DIR/DATABASE_URL đúng một lần lúc import, nên phải
+# đặt TRƯỚC khi bất kỳ test nào import app. Trước đây test gọi recorder.record_usage không trỏ DB riêng
+# đã ghi dòng chi phí AI giả vào data/app.db của máy dev. Tiến trình con do test mở thừa hưởng os.environ.
+_TEST_DATA_DIR = tempfile.mkdtemp(prefix="fieldops-test-data-")
+os.environ["DATA_DIR"] = _TEST_DATA_DIR
+for _name in ("DATABASE_URL", "BACKUP_DIR"):  # giá trị của shell không được trỏ test ra DB/thư mục thật
+    os.environ.pop(_name, None)
+
+import config as _app_config  # noqa: E402  (phải sau khi đặt biến môi trường)
+
+if os.path.realpath(_app_config.DATA_ROOT) != os.path.realpath(_TEST_DATA_DIR) or not (
+    _app_config.DATABASE_URL.startswith(f"sqlite:///{_app_config.DATA_ROOT}")
+):
+    # .env ở gốc nạp với override=True: nếu ai đó thêm DATA_DIR/DATABASE_URL vào đó thì dừng hẳn.
+    raise pytest.UsageError("Test phải chạy trên DATA_DIR tạm; hãy bỏ DATA_DIR/DATABASE_URL khỏi .env")
+
+
+def _remove_test_data_dir() -> None:
+    # Windows giữ khoá tệp SQLite khi pool còn kết nối: đóng engine trước rồi mới xoá thư mục tạm.
+    database = sys.modules.get("database")
+    if database is not None:
+        database.engine.dispose()
+    shutil.rmtree(_TEST_DATA_DIR, ignore_errors=True)
+
+
+atexit.register(_remove_test_data_dir)
 
 
 @pytest.fixture(autouse=True)
