@@ -131,7 +131,7 @@ FieldOps gom các việc này vào một chỗ: nhận ca (tay hoặc từ CRM/N
    - Production từ chối khởi động nếu cấu hình nguy hiểm.
    - Có header bảo mật và chống CSRF.
    - Không lộ chi tiết lỗi ra người dùng.
-2. **Kiểm thử:** toàn bộ test tự động đạt (đếm ngày 06/12/2026: 1378 test backend gồm 1330 đạt, 0 xfail và 48 bỏ qua khi máy không có PostgreSQL test (12) hoặc playwright (36); E2E màn ca 21 test chạy riêng bằng Python có playwright; cộng 34 test client), lint sạch, build thành công.
+2. **Kiểm thử:** toàn bộ test tự động đạt (đếm ngày 08/12/2026: 1382 test backend gồm 1332 đạt, 0 hỏng, 0 xfail và 50 bỏ qua khi máy không có PostgreSQL test (14) hoặc playwright (36); 14 test PostgreSQL chạy riêng trên PostgreSQL 16 đạt 14/14; E2E màn ca 21/21 chạy riêng bằng Python có playwright; cộng 34 test client; trạng thái từng bước ở `docs/TRANG_THAI_10_BUOC.md`), lint sạch, build thành công.
 3. **Vận hành:**
    - Chạy được bằng `docker compose up --build` với HTTPS.
    - Có sao lưu hằng ngày và **đã thử khôi phục thành công**. ✅ Đã diễn tập trên máy phát triển 2026-11-23 (`docs/HIEU_NANG_VA_KHOI_PHUC.md`); còn phải chạy lại trên VM.

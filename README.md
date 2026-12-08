@@ -38,7 +38,7 @@ Hiện chưa có bản chạy công khai cố định. Cách xem nhanh nhất l�
 
 Có video demo khoảng 2,5 phút (bản tiếng Việt và tiếng Anh) đi qua đúng luồng trên: hàng đợi ca, hồ sơ ca, checklist, trợ lý trả lời có dẫn nguồn, từ chối khi không có căn cứ, nhật ký ca, điều phối tuyến, kết nối CRM và chi phí AI.
 
-**Tài liệu thiết kế:** [lý do các lựa chọn kỹ thuật](docs/DECISIONS.md) · [cơ sở dữ liệu](docs/DATABASE.md) · [yêu cầu sản phẩm](docs/PRD.md)
+**Tài liệu thiết kế:** [lý do các lựa chọn kỹ thuật](docs/DECISIONS.md) · [cơ sở dữ liệu](docs/DATABASE.md) · [yêu cầu sản phẩm](docs/PRD.md) · [trạng thái theo quy trình 10 bước](docs/TRANG_THAI_10_BUOC.md)
 
 ---
 
